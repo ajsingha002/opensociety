@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BookingStatus, UserRole } from '@prisma/client';
+import { AccountStatus, BookingStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { SAFE_USER_SELECT } from '../users/users.service';
 import { hhmmToMinutes } from '../common/time.utils';
 import {
@@ -15,11 +17,15 @@ import {
   CreateAmenityQuotaDto,
   UpdateAmenityConfigDto,
   UpdateAmenityDto,
+  UpdateUserStatusDto,
 } from './dto/amenity.dto';
 
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private mailService: MailService,
+  ) {}
 
   private validateTimeRange(
     startTime: string,
@@ -269,26 +275,170 @@ export class AdminService {
 
   async listUsers(query: AdminUsersQueryDto) {
     const users = await this.prisma.amenityUser.findMany({
-      where: query.role ? { role: query.role } : undefined,
-      select: SAFE_USER_SELECT,
-      orderBy: [{ role: 'desc' }, { wing: 'asc' }, { flatNumber: 'asc' }],
+      where: {
+        ...(query.role ? { role: query.role } : {}),
+        ...(query.status ? { accountStatus: query.status } : {}),
+      },
+      select: {
+        ...SAFE_USER_SELECT,
+        _count: {
+          select: {
+            bookings: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }],
     });
+
+    const noShowGroups =
+      typeof this.prisma.booking?.groupBy === 'function'
+        ? await this.prisma.booking.groupBy({
+            by: ['userId'],
+            where: { status: BookingStatus.NO_SHOW },
+            _count: { _all: true },
+          })
+        : [];
+    const noShowMap = new Map(
+      noShowGroups.map((g) => [g.userId, g._count._all]),
+    );
+
+    const enriched = users.map(({ _count, ...u }) => ({
+      ...u,
+      totalBookings: _count?.bookings ?? 0,
+      noShowCount: noShowMap.get(u.id) ?? 0,
+    }));
 
     const term = query.search?.trim().toLowerCase();
-    if (!term) return users;
+    const filtered = term
+      ? enriched.filter((u) => {
+          const fullName = [u.firstName, u.middleName, u.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          const wingFlat = `${u.wing}-${u.flatNumber}`.toLowerCase();
+          const wingFlatSpace = `${u.wing} ${u.flatNumber}`.toLowerCase();
+          return (
+            fullName.includes(term) ||
+            u.username.toLowerCase().includes(term) ||
+            u.email.toLowerCase().includes(term) ||
+            u.phoneNumber.toLowerCase().includes(term) ||
+            wingFlat.includes(term) ||
+            wingFlatSpace.includes(term) ||
+            String(u.flatNumber).includes(term) ||
+            u.residenceStatus.toLowerCase().includes(term)
+          );
+        })
+      : enriched;
 
-    return users.filter((u) => {
-      const fullName = `${u.firstName} ${u.lastName}`.toLowerCase();
-      const wingFlat = `${u.wing}-${u.flatNumber}`.toLowerCase();
-      return (
-        fullName.includes(term) ||
-        u.username.toLowerCase().includes(term) ||
-        u.email.toLowerCase().includes(term) ||
-        u.phoneNumber.toLowerCase().includes(term) ||
-        wingFlat.includes(term) ||
-        String(u.flatNumber).includes(term)
-      );
+    // Sort pending approvals first, then active, then others
+    const statusOrder: Record<AccountStatus, number> = {
+      [AccountStatus.PENDING_APPROVAL]: 0,
+      [AccountStatus.ACTIVE]: 1,
+      [AccountStatus.DEACTIVATED]: 2,
+      [AccountStatus.REJECTED]: 3,
+    };
+
+    return filtered.sort(
+      (a, b) => statusOrder[a.accountStatus] - statusOrder[b.accountStatus],
+    );
+  }
+
+  async getUserDetails(userId: string) {
+    const user = await this.prisma.amenityUser.findUnique({
+      where: { id: userId },
+      select: {
+        ...SAFE_USER_SELECT,
+        bookings: {
+          take: 10,
+          orderBy: { startTime: 'desc' },
+          include: {
+            amenity: { select: { id: true, name: true } },
+          },
+        },
+        _count: {
+          select: { bookings: true },
+        },
+      },
     });
+    if (!user) throw new NotFoundException('User not found.');
+
+    const noShowCount = await this.prisma.booking.count({
+      where: { userId, status: BookingStatus.NO_SHOW },
+    });
+
+    const { _count, bookings, ...safe } = user;
+    return {
+      ...safe,
+      totalBookings: _count.bookings,
+      noShowCount,
+      recentBookings: bookings,
+    };
+  }
+
+  async updateUserStatus(
+    targetUserId: string,
+    dto: UpdateUserStatusDto,
+    actor: { sub: string; role: UserRole },
+  ) {
+    const target = await this.prisma.amenityUser.findUnique({
+      where: { id: targetUserId },
+    });
+    if (!target) throw new NotFoundException('User not found.');
+
+    if (target.id === actor.sub && dto.status !== AccountStatus.ACTIVE) {
+      throw new BadRequestException(
+        'You cannot deactivate or reject your own account.',
+      );
+    }
+
+    if (
+      actor.role === UserRole.BOOKING_ADMIN &&
+      target.role !== UserRole.RESIDENT
+    ) {
+      throw new ForbiddenException(
+        'Booking Admins can only approve, activate, or deactivate resident accounts.',
+      );
+    }
+
+    if (
+      target.role === UserRole.SUPER_ADMIN &&
+      dto.status !== AccountStatus.ACTIVE
+    ) {
+      const activeSuperAdmins = await this.prisma.amenityUser.count({
+        where: {
+          role: UserRole.SUPER_ADMIN,
+          accountStatus: AccountStatus.ACTIVE,
+        },
+      });
+      if (activeSuperAdmins <= 1) {
+        throw new BadRequestException(
+          'Cannot deactivate the last active Super Admin. Promote another Super Admin first.',
+        );
+      }
+    }
+
+    const reason =
+      dto.status === AccountStatus.ACTIVE ? null : dto.reason?.trim() || null;
+
+    const updated = await this.prisma.amenityUser.update({
+      where: { id: targetUserId },
+      data: {
+        accountStatus: dto.status,
+        approvedBy: actor.sub,
+        approvedAt: new Date(),
+        statusReason: reason,
+      },
+      select: SAFE_USER_SELECT,
+    });
+
+    await this.mailService.sendAccountStatusChanged(
+      updated.email,
+      updated.firstName,
+      updated.accountStatus,
+      updated.statusReason,
+    );
+
+    return updated;
   }
 
   async updateUserRole(targetUserId: string, newRole: UserRole) {
@@ -302,7 +452,10 @@ export class AdminService {
       newRole !== UserRole.SUPER_ADMIN
     ) {
       const superAdminCount = await this.prisma.amenityUser.count({
-        where: { role: UserRole.SUPER_ADMIN },
+        where: {
+          role: UserRole.SUPER_ADMIN,
+          accountStatus: AccountStatus.ACTIVE,
+        },
       });
       if (superAdminCount <= 1) {
         throw new BadRequestException(

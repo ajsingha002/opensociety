@@ -3,8 +3,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_ROUTES } from '../core/constants/api-routes';
 import {
+  AccountStatus,
   AdminAmenity,
   AdminBooking,
+  AdminUserDetail,
+  AdminUserListItem,
   Amenity,
   AmenityBlockage,
   AmenityConfig,
@@ -47,6 +50,35 @@ export class AdminService {
     return this.http.delete<AdminBooking>(`${API_ROUTES.ADMIN.BOOKINGS}/${bookingId}`);
   }
 
+  // ---- Tier 1: User Directory, Approval & Activation (BOOKING_ADMIN + SUPER_ADMIN) ----
+
+  listUsers(filters: {
+    search?: string;
+    role?: UserRole | '';
+    status?: AccountStatus | '';
+  }): Observable<AdminUserListItem[]> {
+    let params = new HttpParams();
+    if (filters.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters.role) params = params.set('role', filters.role);
+    if (filters.status) params = params.set('status', filters.status);
+    return this.http.get<AdminUserListItem[]>(API_ROUTES.ADMIN.USERS, { params });
+  }
+
+  getUserDetails(userId: string): Observable<AdminUserDetail> {
+    return this.http.get<AdminUserDetail>(`${API_ROUTES.ADMIN.USERS}/${userId}`);
+  }
+
+  updateUserStatus(
+    userId: string,
+    status: 'ACTIVE' | 'DEACTIVATED' | 'REJECTED',
+    reason?: string,
+  ): Observable<UserProfile> {
+    return this.http.patch<UserProfile>(`${API_ROUTES.ADMIN.USERS}/${userId}/status`, {
+      status,
+      ...(reason?.trim() ? { reason: reason.trim() } : {}),
+    });
+  }
+
   // ---- Tier 2: Super Admin Amenity CRUD & Rules ----
 
   getAdminAmenities(): Observable<AdminAmenity[]> {
@@ -59,7 +91,12 @@ export class AdminService {
 
   updateAmenity(
     id: string,
-    payload: { name?: string; description?: string | null; location?: string | null; capacity?: number },
+    payload: {
+      name?: string;
+      description?: string | null;
+      location?: string | null;
+      capacity?: number;
+    },
   ): Observable<Amenity> {
     return this.http.patch<Amenity>(`${API_ROUTES.ADMIN.AMENITIES}/${id}`, payload);
   }
@@ -114,14 +151,7 @@ export class AdminService {
     );
   }
 
-  // ---- Tier 2: Super Admin User & Role Management ----
-
-  listUsers(filters: { search?: string; role?: UserRole | '' }): Observable<UserProfile[]> {
-    let params = new HttpParams();
-    if (filters.search?.trim()) params = params.set('search', filters.search.trim());
-    if (filters.role) params = params.set('role', filters.role);
-    return this.http.get<UserProfile[]>(API_ROUTES.ADMIN.USERS, { params });
-  }
+  // ---- Tier 2: Super Admin Role Assignment & Unblock ----
 
   updateUserRole(userId: string, role: UserRole): Observable<UserProfile> {
     return this.http.patch<UserProfile>(`${API_ROUTES.ADMIN.USERS}/${userId}/role`, { role });

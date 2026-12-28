@@ -1,4 +1,10 @@
-import { PrismaClient, ResidenceStatus, UserRole, Wing } from '@prisma/client';
+import {
+  AccountStatus,
+  PrismaClient,
+  ResidenceStatus,
+  UserRole,
+  Wing,
+} from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import * as bcrypt from 'bcryptjs';
@@ -15,6 +21,7 @@ async function main() {
   console.log('--- Starting Standalone Seed (Postgres Adapter) ---');
 
   console.log('Cleaning database...');
+  await prisma.passwordResetToken.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.amenityBlockage.deleteMany();
   await prisma.amenityQuota.deleteMany();
@@ -102,9 +109,10 @@ async function main() {
   }
 
   console.log(
-    'Creating seed accounts (Super Admin, Booking Admin, Resident)...',
+    'Creating seed accounts (Super Admin, Booking Admin, Resident, Pending Resident)...',
   );
   const defaultPassword = bcrypt.hashSync('Password123', 10);
+  const now = new Date();
 
   await prisma.amenityUser.createMany({
     data: [
@@ -121,6 +129,8 @@ async function main() {
         phoneNumber: '9876543210',
         password: defaultPassword,
         role: UserRole.SUPER_ADMIN,
+        accountStatus: AccountStatus.ACTIVE,
+        approvedAt: now,
       },
       {
         id: 'seed-booking-admin-1',
@@ -135,6 +145,9 @@ async function main() {
         phoneNumber: '9876543211',
         password: defaultPassword,
         role: UserRole.BOOKING_ADMIN,
+        accountStatus: AccountStatus.ACTIVE,
+        approvedBy: 'seed-super-admin-1',
+        approvedAt: now,
       },
       {
         id: 'test-user-id-123',
@@ -149,6 +162,24 @@ async function main() {
         phoneNumber: '9876543212',
         password: defaultPassword,
         role: UserRole.RESIDENT,
+        accountStatus: AccountStatus.ACTIVE,
+        approvedBy: 'seed-super-admin-1',
+        approvedAt: now,
+      },
+      {
+        id: 'seed-pending-user-1',
+        username: 'new_resident_c304',
+        firstName: 'Kavya',
+        lastName: 'Sharma',
+        dob: new Date('1996-08-20'),
+        residenceStatus: ResidenceStatus.TENANT,
+        wing: Wing.C,
+        flatNumber: 304,
+        email: 'kavya.c304@example.com',
+        phoneNumber: '9876543213',
+        password: defaultPassword,
+        role: UserRole.RESIDENT,
+        accountStatus: AccountStatus.PENDING_APPROVAL,
       },
     ],
   });

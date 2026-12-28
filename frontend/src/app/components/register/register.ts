@@ -88,7 +88,7 @@ export class RegisterComponent {
     this.authService.signup(payload).subscribe({
       next: () => {
         this.isSubmitting.set(false);
-        void this.router.navigate(['/login']);
+        void this.router.navigate(['/login'], { queryParams: { registered: 'pending' } });
       },
       error: (err) => {
         this.isSubmitting.set(false);

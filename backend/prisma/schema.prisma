@@ -17,6 +17,13 @@ enum UserRole {
   SUPER_ADMIN
 }
 
+enum AccountStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  DEACTIVATED
+  REJECTED
+}
+
 enum BookingStatus {
   CONFIRMED
   PENDING
@@ -34,24 +41,41 @@ enum Wing {
 }
 
 model AmenityUser {
-  id              String          @id @default(uuid())
-  username        String          @unique
-  firstName       String
-  middleName      String?
-  lastName        String
-  dob             DateTime
-  residenceStatus ResidenceStatus
-  wing            Wing
-  flatNumber      Int
-  email           String          @unique
-  phoneNumber     String          @unique
-  password        String
-  role            UserRole        @default(RESIDENT)
-  blockedUntil    DateTime?
-  bookings        Booking[]       @relation("UserBookings")
-  markedNoShows   Booking[]       @relation("NoShowMarkedBy")
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id                  String               @id @default(uuid())
+  username            String               @unique
+  firstName           String
+  middleName          String?
+  lastName            String
+  dob                 DateTime
+  residenceStatus     ResidenceStatus
+  wing                Wing
+  flatNumber          Int
+  email               String               @unique
+  phoneNumber         String               @unique
+  password            String
+  role                UserRole             @default(RESIDENT)
+  accountStatus       AccountStatus        @default(PENDING_APPROVAL)
+  approvedBy          String?
+  approvedAt          DateTime?
+  statusReason        String?
+  blockedUntil        DateTime?
+  bookings            Booking[]            @relation("UserBookings")
+  markedNoShows       Booking[]            @relation("NoShowMarkedBy")
+  passwordResetTokens PasswordResetToken[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model PasswordResetToken {
+  id        String      @id @default(uuid())
+  userId    String
+  user      AmenityUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String      @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([userId, expiresAt])
 }
 
 model Amenity {

@@ -1,4 +1,5 @@
 export type UserRole = 'RESIDENT' | 'BOOKING_ADMIN' | 'SUPER_ADMIN';
+export type AccountStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'DEACTIVATED' | 'REJECTED';
 export type ResidenceStatus = 'RESIDING_OWNER' | 'TENANT';
 export type Wing = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export type BookingStatus = 'CONFIRMED' | 'PENDING' | 'CANCELLED' | 'NO_SHOW';
@@ -18,12 +19,39 @@ export interface UserProfile {
   email?: string;
   phoneNumber?: string;
   role: UserRole;
+  accountStatus?: AccountStatus;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  statusReason?: string | null;
   blockedUntil?: string | null;
+  createdAt?: string;
+}
+
+export interface AdminUserListItem extends UserProfile {
+  accountStatus: AccountStatus;
+  totalBookings: number;
+  noShowCount: number;
+}
+
+export interface AdminUserDetail extends AdminUserListItem {
+  recentBookings: {
+    id: string;
+    startTime: string;
+    endTime: string;
+    status: BookingStatus;
+    wasPromoted: boolean;
+    amenity: { id: string; name: string };
+  }[];
 }
 
 export interface LoginResponse {
   access_token: string;
   user: UserProfile;
+}
+
+export interface SignupResponse {
+  user: UserProfile;
+  message: string;
 }
 
 export interface AmenityConfig {

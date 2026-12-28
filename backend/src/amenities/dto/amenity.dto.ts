@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BookingStatus, UserRole } from '@prisma/client';
+import { AccountStatus, BookingStatus, UserRole } from '@prisma/client';
 
 const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -207,9 +207,27 @@ export class AdminUsersQueryDto {
   @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole;
+
+  @IsOptional()
+  @IsEnum(AccountStatus)
+  status?: AccountStatus;
 }
 
 export class UpdateUserRoleDto {
   @IsEnum(UserRole)
   role: UserRole;
+}
+
+export class UpdateUserStatusDto {
+  @IsIn([
+    AccountStatus.ACTIVE,
+    AccountStatus.DEACTIVATED,
+    AccountStatus.REJECTED,
+  ])
+  status: AccountStatus;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  reason?: string;
 }

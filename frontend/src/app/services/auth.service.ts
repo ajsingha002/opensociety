@@ -1,10 +1,15 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, of, tap, catchError } from 'rxjs';
 import { jwtDecode } from 'jwt-decode';
 import { API_ROUTES } from '../core/constants/api-routes';
-import { LoginResponse, UserProfile, UserRole } from '../core/models/society.models';
+import {
+  LoginResponse,
+  SignupResponse,
+  UserProfile,
+  UserRole,
+} from '../core/models/society.models';
 
 interface DecodedJwt {
   sub?: string;
@@ -75,8 +80,8 @@ export class AuthService {
     return decoded.exp > Math.floor(Date.now() / 1000);
   }
 
-  signup(userData: Record<string, unknown>): Observable<UserProfile> {
-    return this.http.post<UserProfile>(API_ROUTES.AUTH.SIGNUP, userData);
+  signup(userData: Record<string, unknown>): Observable<SignupResponse> {
+    return this.http.post<SignupResponse>(API_ROUTES.AUTH.SIGNUP, userData);
   }
 
   login(credentials: { username: string; password: string }): Observable<LoginResponse> {
@@ -90,6 +95,22 @@ export class AuthService {
         }
       }),
     );
+  }
+
+  requestPasswordReset(email: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(API_ROUTES.AUTH.FORGOT_PASSWORD, { email });
+  }
+
+  validateResetToken(token: string): Observable<{ valid: boolean }> {
+    const params = new HttpParams().set('token', token);
+    return this.http.get<{ valid: boolean }>(API_ROUTES.AUTH.VALIDATE_RESET_TOKEN, { params });
+  }
+
+  resetPassword(token: string, newPassword: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(API_ROUTES.AUTH.RESET_PASSWORD, {
+      token,
+      newPassword,
+    });
   }
 
   refreshProfile(): Observable<UserProfile | null> {
