@@ -4,8 +4,10 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { AccountStatus, BookingStatus, Prisma, Wing } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { BookingStatus, Prisma, Wing } from '@prisma/client';
+import { MailService } from '../mail/mail.service';
+import { BookingEmailContext } from '../mail/mail.templates';
 import {
   addDaysToDateKey,
   buildSocietyDateTime,
@@ -37,7 +39,10 @@ export type NoShowWindowState = 'TOO_EARLY' | 'ELIGIBLE' | 'EXPIRED';
 
 @Injectable()
 export class AmenitiesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private mailService: MailService,
+  ) {}
 
   async findAll() {
     return this.prisma.amenity.findMany({
@@ -207,11 +212,17 @@ export class AmenitiesService {
       dateKey,
     } = getSocietyDayRange(requestedStart, tz);
 
-    return this.prisma.$transaction(async (tx) => {
+    const txResult = await this.prisma.$transaction(async (tx) => {
       await this.acquireSlotLock(tx, amenityId, dateKey);
 
       const user = await tx.amenityUser.findUnique({ where: { id: userId } });
       if (!user) throw new NotFoundException('User not found');
+
+      if (user.accountStatus && user.accountStatus !== AccountStatus.ACTIVE) {
+        throw new ForbiddenException(
+          'Only active approved accounts can create bookings.',
+        );
+      }
 
       if (user.blockedUntil && user.blockedUntil > now) {
         throw new ForbiddenException(
@@ -260,7 +271,7 @@ export class AmenitiesService {
         );
       }
 
-      // Maintenance blockage check (supports daily, weekly dayOfWeek, specificDate, and full interval overlap)
+      // Maintenance blockage check
       const reqDayOfWeek = getSocietyDayOfWeek(requestedStart, tz);
       const matchingBlockage = blockages.find((b) => {
         const isDaily = b.dayOfWeek === null && b.specificDate === null;
@@ -304,7 +315,7 @@ export class AmenitiesService {
         );
       }
 
-      // If user already has a CONFIRMED booking for this amenity on this day, block further requests
+      // Max 1 CONFIRMED booking per amenity per day
       const hasConfirmedToday = await tx.booking.findFirst({
         where: {
           userId,
@@ -319,7 +330,7 @@ export class AmenitiesService {
         );
       }
 
-      // Limit to 4 total active requests per amenity per day
+      // Max 4 total active requests per amenity per day
       const dailyRequestCount = await tx.booking.count({
         where: {
           userId,
@@ -400,8 +411,43 @@ export class AmenitiesService {
         });
       }
 
-      return newBooking;
+      const emailPayload: { to: string; ctx: BookingEmailContext } | null =
+        user.email
+          ? {
+              to: user.email,
+              ctx: {
+                firstName: user.firstName || 'Resident',
+                amenityName: amenity.name,
+                location: amenity.location,
+                startTime: requestedStart,
+                endTime: requestedEnd,
+                wing: user.wing,
+                flatNumber: user.flatNumber,
+                penaltyHours: config.penaltyHours,
+                penaltyDays: config.penaltyDays,
+                weekendPenaltyDays: config.weekendPenaltyDays,
+              },
+            }
+          : null;
+
+      return { newBooking, emailPayload };
     });
+
+    if (txResult.emailPayload) {
+      if (txResult.newBooking.status === BookingStatus.CONFIRMED) {
+        await this.mailService.sendBookingConfirmed(
+          txResult.emailPayload.to,
+          txResult.emailPayload.ctx,
+        );
+      } else if (txResult.newBooking.status === BookingStatus.PENDING) {
+        await this.mailService.sendBookingWaitlisted(
+          txResult.emailPayload.to,
+          txResult.emailPayload.ctx,
+        );
+      }
+    }
+
+    return txResult.newBooking;
   }
 
   private async isWaitlistCandidateEligible(
@@ -412,7 +458,10 @@ export class AmenitiesService {
       flatNumber: number;
       amenityId: string;
       startTime: Date;
-      user: { blockedUntil: Date | null };
+      user: {
+        blockedUntil: Date | null;
+        accountStatus?: AccountStatus;
+      };
     },
     quotas: { limit: number; period: string }[],
     dayStart: Date,
@@ -420,6 +469,13 @@ export class AmenitiesService {
     now: Date,
     tz: string,
   ): Promise<boolean> {
+    if (
+      candidate.user.accountStatus &&
+      candidate.user.accountStatus !== AccountStatus.ACTIVE
+    ) {
+      return false;
+    }
+
     if (candidate.user.blockedUntil && candidate.user.blockedUntil > now) {
       return false;
     }
@@ -467,7 +523,7 @@ export class AmenitiesService {
     const now = options.now ?? new Date();
     const tz = getSocietyTimezone();
 
-    return this.prisma.$transaction(async (tx) => {
+    const txResult = await this.prisma.$transaction(async (tx) => {
       const booking = await tx.booking.findUnique({
         where: { id: bookingId },
         include: {
@@ -535,6 +591,24 @@ export class AmenitiesService {
         data: { status: BookingStatus.CANCELLED },
       });
 
+      const cancelledEmail: { to: string; ctx: BookingEmailContext } | null =
+        booking.user.email
+          ? {
+              to: booking.user.email,
+              ctx: {
+                firstName: booking.user.firstName || 'Resident',
+                amenityName: booking.amenity.name,
+                location: booking.amenity.location,
+                startTime: booking.startTime,
+                endTime: booking.endTime,
+                wing: booking.wing,
+                flatNumber: booking.flatNumber,
+              },
+            }
+          : null;
+
+      let promotedEmail: { to: string; ctx: BookingEmailContext } | null = null;
+
       // FIFO waitlist promotion with eligibility & quota re-validation
       if (booking.status === BookingStatus.CONFIRMED) {
         const candidates = await tx.booking.findMany({
@@ -544,7 +618,16 @@ export class AmenitiesService {
             startTime: booking.startTime,
             endTime: booking.endTime,
           },
-          include: { user: { select: { blockedUntil: true } } },
+          include: {
+            user: {
+              select: {
+                blockedUntil: true,
+                accountStatus: true,
+                email: true,
+                firstName: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'asc' },
         });
 
@@ -576,12 +659,43 @@ export class AmenitiesService {
             },
           });
 
+          if (candidate.user.email) {
+            promotedEmail = {
+              to: candidate.user.email,
+              ctx: {
+                firstName: candidate.user.firstName || 'Resident',
+                amenityName: booking.amenity.name,
+                location: booking.amenity.location,
+                startTime: candidate.startTime,
+                endTime: candidate.endTime ?? booking.endTime,
+                wing: candidate.wing,
+                flatNumber: candidate.flatNumber,
+              },
+            };
+          }
+
           break;
         }
       }
 
-      return updated;
+      return { updated, cancelledEmail, promotedEmail };
     });
+
+    if (txResult.cancelledEmail) {
+      await this.mailService.sendBookingCancelled(
+        txResult.cancelledEmail.to,
+        txResult.cancelledEmail.ctx,
+      );
+    }
+
+    if (txResult.promotedEmail) {
+      await this.mailService.sendWaitlistPromoted(
+        txResult.promotedEmail.to,
+        txResult.promotedEmail.ctx,
+      );
+    }
+
+    return txResult.updated;
   }
 
   async markBookingAsNoShow(
@@ -660,7 +774,6 @@ export class AmenitiesService {
         }
       }
 
-      // Status transitions to NO_SHOW; slot is left unblocked and waitlisted users are NOT auto-promoted.
       const updatedBooking = await tx.booking.update({
         where: { id: bookingId },
         data: {

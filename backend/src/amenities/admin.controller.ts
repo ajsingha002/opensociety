@@ -25,6 +25,7 @@ import {
   UpdateAmenityConfigDto,
   UpdateAmenityDto,
   UpdateUserRoleDto,
+  UpdateUserStatusDto,
 } from './dto/amenity.dto';
 
 interface AuthenticatedRequest {
@@ -65,6 +66,30 @@ export class AdminController {
     return this.amenitiesService.cancelBooking(id, req.user.sub, {
       asAdmin: true,
     });
+  }
+
+  // ---- Tier 1: User Directory, Approval & Activation (BOOKING_ADMIN + SUPER_ADMIN) ----
+
+  @Roles(UserRole.BOOKING_ADMIN, UserRole.SUPER_ADMIN)
+  @Get('users')
+  listUsers(@Query() query: AdminUsersQueryDto) {
+    return this.adminService.listUsers(query);
+  }
+
+  @Roles(UserRole.BOOKING_ADMIN, UserRole.SUPER_ADMIN)
+  @Get('users/:id')
+  getUserDetails(@Param('id') id: string) {
+    return this.adminService.getUserDetails(id);
+  }
+
+  @Roles(UserRole.BOOKING_ADMIN, UserRole.SUPER_ADMIN)
+  @Patch('users/:id/status')
+  updateUserStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserStatusDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adminService.updateUserStatus(id, dto, req.user);
   }
 
   // ---- Tier 2: Super Admin Only — Full Amenity & Rule Management ----
@@ -126,13 +151,7 @@ export class AdminController {
     return this.adminService.removeBlockage(id, blockageId);
   }
 
-  // ---- Tier 2: Super Admin Only — User Role & Suspension Management ----
-
-  @Roles(UserRole.SUPER_ADMIN)
-  @Get('users')
-  listUsers(@Query() query: AdminUsersQueryDto) {
-    return this.adminService.listUsers(query);
-  }
+  // ---- Tier 2: Super Admin Only — Role Assignment & Manual Unblock ----
 
   @Roles(UserRole.SUPER_ADMIN)
   @Patch('users/:id/role')

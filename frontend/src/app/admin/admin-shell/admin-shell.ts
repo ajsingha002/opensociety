@@ -26,9 +26,9 @@ import { AuthService } from '../../services/auth.service';
             </div>
             <p class="text-[14px] text-[#5C5B56] mt-1">
               @if (authService.isSuperAdmin()) {
-                Manage daily bookings, no-shows, amenities, rules, and resident roles
+                Manage daily bookings, no-shows, resident approvals, amenities, and roles
               } @else {
-                Monitor daily attendance and mark no-shows (10 min – 24h after start)
+                Manage daily bookings, no-shows (10m–24h), and resident approvals &amp; activation
               }
             </p>
           </div>
@@ -52,6 +52,20 @@ import { AuthService } from '../../services/auth.service';
             <span>Bookings</span>
           </a>
 
+          <a
+            routerLink="/admin/users"
+            routerLinkActive
+            #usersRla="routerLinkActive"
+            [class.bg-[#2C2C2A]]="usersRla.isActive"
+            [class.text-[#F1EFE8]]="usersRla.isActive"
+            [class.border-[#2C2C2A]]="usersRla.isActive"
+            [class.bg-white]="!usersRla.isActive"
+            [class.text-[#5C5B56]]="!usersRla.isActive"
+            [class.border-[#DCD9D0]]="!usersRla.isActive"
+            class="shrink-0 h-10 px-3.5 sm:px-4 rounded-full border text-[13px] font-medium hover:border-[#2C2C2A] flex items-center gap-2 transition-colors">
+            <span>{{ authService.isSuperAdmin() ? 'Users & Roles' : 'Residents' }}</span>
+          </a>
+
           @if (authService.isSuperAdmin()) {
             <a
               routerLink="/admin/amenities"
@@ -65,20 +79,6 @@ import { AuthService } from '../../services/auth.service';
               [class.border-[#DCD9D0]]="!amenitiesRla.isActive"
               class="shrink-0 h-10 px-3.5 sm:px-4 rounded-full border text-[13px] font-medium hover:border-[#2C2C2A] flex items-center gap-2 transition-colors">
               <span>Amenities &amp; Rules</span>
-            </a>
-
-            <a
-              routerLink="/admin/users"
-              routerLinkActive
-              #usersRla="routerLinkActive"
-              [class.bg-[#2C2C2A]]="usersRla.isActive"
-              [class.text-[#F1EFE8]]="usersRla.isActive"
-              [class.border-[#2C2C2A]]="usersRla.isActive"
-              [class.bg-white]="!usersRla.isActive"
-              [class.text-[#5C5B56]]="!usersRla.isActive"
-              [class.border-[#DCD9D0]]="!usersRla.isActive"
-              class="shrink-0 h-10 px-3.5 sm:px-4 rounded-full border text-[13px] font-medium hover:border-[#2C2C2A] flex items-center gap-2 transition-colors">
-              <span>Users &amp; Roles</span>
             </a>
           }
         </nav>

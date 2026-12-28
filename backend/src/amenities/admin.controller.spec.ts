@@ -13,7 +13,7 @@ describe('AdminController', () => {
     findAdminBookings: jest.Mock;
     markBookingAsNoShow: jest.Mock;
   };
-  let adminService: { createAmenity: jest.Mock };
+  let adminService: { createAmenity: jest.Mock; updateUserStatus: jest.Mock };
 
   beforeEach(async () => {
     amenitiesService = {
@@ -24,6 +24,9 @@ describe('AdminController', () => {
     };
     adminService = {
       createAmenity: jest.fn().mockResolvedValue({ id: 'a1', name: 'Squash' }),
+      updateUserStatus: jest
+        .fn()
+        .mockResolvedValue({ id: 'u1', accountStatus: 'ACTIVE' }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -39,11 +42,23 @@ describe('AdminController', () => {
     controller = module.get<AdminController>(AdminController);
   });
 
-  it('grants BOOKING_ADMIN + SUPER_ADMIN access to No-Show and restricts Amenity CRUD to SUPER_ADMIN', () => {
+  it('grants BOOKING_ADMIN + SUPER_ADMIN access to No-Show and user status/directory, while restricting Amenity CRUD and roles to SUPER_ADMIN', () => {
     const reflector = new Reflector();
     const noShowRoles = reflector.get<UserRole[]>(
       ROLES_KEY,
       AdminController.prototype.markBookingAsNoShow,
+    );
+    const listUsersRoles = reflector.get<UserRole[]>(
+      ROLES_KEY,
+      AdminController.prototype.listUsers,
+    );
+    const updateStatusRoles = reflector.get<UserRole[]>(
+      ROLES_KEY,
+      AdminController.prototype.updateUserStatus,
+    );
+    const updateRoleRoles = reflector.get<UserRole[]>(
+      ROLES_KEY,
+      AdminController.prototype.updateUserRole,
     );
     const createAmenityRoles = reflector.get<UserRole[]>(
       ROLES_KEY,
@@ -51,6 +66,15 @@ describe('AdminController', () => {
     );
 
     expect(noShowRoles).toEqual([UserRole.BOOKING_ADMIN, UserRole.SUPER_ADMIN]);
+    expect(listUsersRoles).toEqual([
+      UserRole.BOOKING_ADMIN,
+      UserRole.SUPER_ADMIN,
+    ]);
+    expect(updateStatusRoles).toEqual([
+      UserRole.BOOKING_ADMIN,
+      UserRole.SUPER_ADMIN,
+    ]);
+    expect(updateRoleRoles).toEqual([UserRole.SUPER_ADMIN]);
     expect(createAmenityRoles).toEqual([UserRole.SUPER_ADMIN]);
   });
 

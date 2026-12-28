@@ -9,6 +9,16 @@ export const routes: Routes = [
   { path: 'login', component: LoginComponent },
   { path: 'register', component: RegisterComponent },
   {
+    path: 'forgot-password',
+    loadComponent: () =>
+      import('./components/forgot-password/forgot-password').then((m) => m.ForgotPasswordComponent),
+  },
+  {
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./components/reset-password/reset-password').then((m) => m.ResetPasswordComponent),
+  },
+  {
     path: '',
     component: MainLayoutComponent,
     canActivate: [authGuard],
@@ -45,18 +55,17 @@ export const routes: Routes = [
               import('./admin/admin-bookings/admin-bookings').then((m) => m.AdminBookingsComponent),
           },
           {
+            path: 'users',
+            loadComponent: () =>
+              import('./admin/admin-users/admin-users').then((m) => m.AdminUsersComponent),
+          },
+          {
             path: 'amenities',
             canActivate: [superAdminGuard],
             loadComponent: () =>
               import('./admin/admin-amenities/admin-amenities').then(
                 (m) => m.AdminAmenitiesComponent,
               ),
-          },
-          {
-            path: 'users',
-            canActivate: [superAdminGuard],
-            loadComponent: () =>
-              import('./admin/admin-users/admin-users').then((m) => m.AdminUsersComponent),
           },
           { path: '', redirectTo: 'bookings', pathMatch: 'full' },
         ],

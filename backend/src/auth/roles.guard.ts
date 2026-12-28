@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { UserRole } from '@prisma/client';
+import { AccountStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ROLES_KEY } from './roles.decorator';
 
@@ -37,11 +37,15 @@ export class RolesGuard implements CanActivate {
 
     const dbUser = await this.prisma.amenityUser.findUnique({
       where: { id: userId },
-      select: { role: true },
+      select: { role: true, accountStatus: true },
     });
 
     if (!dbUser) {
       throw new UnauthorizedException('User account no longer exists.');
+    }
+
+    if (dbUser.accountStatus && dbUser.accountStatus !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException('User account is not active.');
     }
 
     request.user = { ...request.user, role: dbUser.role };

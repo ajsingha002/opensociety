@@ -7,6 +7,9 @@ export const API_ROUTES = {
     SIGNUP: `${base}/users/signup`,
     LOGIN: `${base}/users/login`,
     ME: `${base}/users/me`,
+    FORGOT_PASSWORD: `${base}/users/forgot-password`,
+    VALIDATE_RESET_TOKEN: `${base}/users/reset-password/validate`,
+    RESET_PASSWORD: `${base}/users/reset-password`,
   },
   AMENITIES: {
     BASE: `${base}/amenities`,

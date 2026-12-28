@@ -1,30 +1,105 @@
 <div class="space-y-4">
+  <!-- Pending Approval Callout -->
+  @if (statusCounts().pending > 0 && statusFilter() !== 'PENDING_APPROVAL') {
+    <div class="p-4 rounded-[16px] bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="text-[13px] text-amber-950">
+        <p class="font-semibold">
+          {{ statusCounts().pending }} new resident registration{{ statusCounts().pending > 1 ? 's' : '' }} awaiting approval
+        </p>
+        <p class="text-amber-800 mt-0.5">Review residence details and approve or reject access.</p>
+      </div>
+      <button
+        type="button"
+        (click)="setStatusFilter('PENDING_APPROVAL')"
+        class="shrink-0 h-10 px-4 rounded-[10px] bg-amber-900 text-amber-50 text-[13px] font-medium hover:bg-amber-950 transition-colors cursor-pointer">
+        Review Pending ({{ statusCounts().pending }})
+      </button>
+    </div>
+  }
+
   <!-- Filter Card -->
   <div class="bg-white border border-[#E7E5DF] rounded-[20px] p-4 space-y-3">
     <input
       type="search"
       aria-label="Search residents"
-      placeholder="Search by name, username, email, or flat (e.g. A-402)"
+      placeholder="Search by name, username, email, phone, or flat (e.g. A-402)"
       [ngModel]="searchTerm()"
-      (ngModelChange)="onSearch($event)"
+      (ngModelChange)="searchTerm.set($event)"
       class="w-full h-11 px-3.5 rounded-[12px] border border-[#DCD9D0] bg-[#FAF9F6] text-[14px] text-[#1F1F1D] outline-none focus:bg-white focus:border-[#2C2C2A]" />
 
+    <!-- Account Status Pills -->
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <button
+        type="button"
+        (click)="setStatusFilter('')"
+        [class.bg-[#2C2C2A]]="statusFilter() === ''"
+        [class.text-[#F1EFE8]]="statusFilter() === ''"
+        [class.bg-[#F3F1EC]]="statusFilter() !== ''"
+        [class.text-[#5C5B56]]="statusFilter() !== ''"
+        class="shrink-0 h-8 px-3 rounded-full text-[12px] font-medium transition-colors cursor-pointer">
+        All ({{ statusCounts().all }})
+      </button>
+      <button
+        type="button"
+        (click)="setStatusFilter('PENDING_APPROVAL')"
+        [class.bg-amber-700]="statusFilter() === 'PENDING_APPROVAL'"
+        [class.text-white]="statusFilter() === 'PENDING_APPROVAL'"
+        [class.bg-amber-50]="statusFilter() !== 'PENDING_APPROVAL'"
+        [class.text-amber-900]="statusFilter() !== 'PENDING_APPROVAL'"
+        class="shrink-0 h-8 px-3 rounded-full text-[12px] font-medium transition-colors cursor-pointer">
+        Pending ({{ statusCounts().pending }})
+      </button>
+      <button
+        type="button"
+        (click)="setStatusFilter('ACTIVE')"
+        [class.bg-[#2C2C2A]]="statusFilter() === 'ACTIVE'"
+        [class.text-[#F1EFE8]]="statusFilter() === 'ACTIVE'"
+        [class.bg-[#F3F1EC]]="statusFilter() !== 'ACTIVE'"
+        [class.text-[#5C5B56]]="statusFilter() !== 'ACTIVE'"
+        class="shrink-0 h-8 px-3 rounded-full text-[12px] font-medium transition-colors cursor-pointer">
+        Active ({{ statusCounts().active }})
+      </button>
+      <button
+        type="button"
+        (click)="setStatusFilter('DEACTIVATED')"
+        [class.bg-[#2C2C2A]]="statusFilter() === 'DEACTIVATED'"
+        [class.text-[#F1EFE8]]="statusFilter() === 'DEACTIVATED'"
+        [class.bg-[#F3F1EC]]="statusFilter() !== 'DEACTIVATED'"
+        [class.text-[#5C5B56]]="statusFilter() !== 'DEACTIVATED'"
+        class="shrink-0 h-8 px-3 rounded-full text-[12px] font-medium transition-colors cursor-pointer">
+        Deactivated ({{ statusCounts().deactivated }})
+      </button>
+      <button
+        type="button"
+        (click)="setStatusFilter('REJECTED')"
+        [class.bg-[#2C2C2A]]="statusFilter() === 'REJECTED'"
+        [class.text-[#F1EFE8]]="statusFilter() === 'REJECTED'"
+        [class.bg-[#F3F1EC]]="statusFilter() !== 'REJECTED'"
+        [class.text-[#5C5B56]]="statusFilter() !== 'REJECTED'"
+        class="shrink-0 h-8 px-3 rounded-full text-[12px] font-medium transition-colors cursor-pointer">
+        Rejected ({{ statusCounts().rejected }})
+      </button>
+    </div>
+
+    <!-- Role Filter Pills -->
     <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
       @for (f of roleFilters; track f.value) {
         <button
           type="button"
           (click)="setRoleFilter(f.value)"
-          [class.bg-[#2C2C2A]]="roleFilter() === f.value"
-          [class.text-[#F1EFE8]]="roleFilter() === f.value"
-          [class.bg-[#F3F1EC]]="roleFilter() !== f.value"
-          [class.text-[#5C5B56]]="roleFilter() !== f.value"
-          class="shrink-0 h-8 px-3.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer">
+          [class.border-[#2C2C2A]]="roleFilter() === f.value"
+          [class.text-[#1F1F1D]]="roleFilter() === f.value"
+          [class.bg-[#FAF9F6]]="roleFilter() === f.value"
+          [class.border-[#E7E5DF]]="roleFilter() !== f.value"
+          [class.text-[#8A8881]]="roleFilter() !== f.value"
+          class="shrink-0 h-8 px-3 rounded-full border text-[12px] font-medium transition-colors cursor-pointer">
           {{ f.label }}
         </button>
       }
     </div>
   </div>
 
+  <!-- Feedback -->
   @if (errorMessage()) {
     <div role="alert" class="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-[13px] text-rose-700 font-medium">
       {{ errorMessage() }}
@@ -36,63 +111,312 @@
     </div>
   }
 
+  <!-- Resident Directory List -->
   @if (isLoading()) {
     <div class="space-y-3">
       @for (i of [1, 2, 3]; track i) {
-        <div class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 animate-pulse h-24"></div>
+        <div class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 animate-pulse h-28"></div>
       }
     </div>
-  } @else if (users().length === 0) {
+  } @else if (filteredUsers().length === 0) {
     <div class="bg-white border border-[#E7E5DF] rounded-[20px] py-12 px-6 text-center">
-      <p class="text-[15px] font-medium text-[#1F1F1D]">No residents found</p>
+      <p class="text-[15px] font-medium text-[#1F1F1D]">No residents match these filters</p>
+      <p class="text-[13px] text-[#8A8881] mt-1">Try clearing your search or status filter.</p>
     </div>
   } @else {
     <div class="space-y-3">
-      @for (u of users(); track u.id) {
-        <article class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="space-y-1 min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <p class="text-[15px] font-semibold text-[#1F1F1D]">
-                {{ u.firstName }} {{ u.lastName }}
+      @for (u of filteredUsers(); track u.id) {
+        <article class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 sm:p-5 space-y-3.5">
+          <!-- Top Summary Row -->
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+            <div class="space-y-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-[15px] font-semibold text-[#1F1F1D]">
+                  {{ u.firstName }}{{ u.middleName ? ' ' + u.middleName : '' }} {{ u.lastName }}
+                </h2>
+                <span class="px-2 py-0.5 rounded-md bg-[#F3F1EC] text-[11px] font-semibold text-[#5C5B56]">
+                  Wing {{ u.wing }} · {{ u.flatNumber }}
+                </span>
+                <span
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                  [class.bg-amber-100]="u.accountStatus === 'PENDING_APPROVAL'"
+                  [class.text-amber-900]="u.accountStatus === 'PENDING_APPROVAL'"
+                  [class.bg-emerald-50]="u.accountStatus === 'ACTIVE'"
+                  [class.text-emerald-700]="u.accountStatus === 'ACTIVE'"
+                  [class.bg-rose-50]="u.accountStatus === 'DEACTIVATED'"
+                  [class.text-rose-700]="u.accountStatus === 'DEACTIVATED'"
+                  [class.bg-stone-200]="u.accountStatus === 'REJECTED'"
+                  [class.text-stone-700]="u.accountStatus === 'REJECTED'">
+                  {{ formatAccountStatus(u.accountStatus) }}
+                </span>
+                @if (isBlocked(u)) {
+                  <span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[11px] font-medium text-rose-700">
+                    Booking Ban · {{ u.blockedUntil | date: 'MMM d' }}
+                  </span>
+                }
+              </div>
+
+              <p class="text-[12px] text-[#5C5B56] truncate">
+                &#64;{{ u.username }} · {{ u.email }} · {{ u.phoneNumber }}
               </p>
-              <span class="px-2 py-0.5 rounded-md bg-[#F3F1EC] text-[11px] font-semibold text-[#5C5B56]">
-                Wing {{ u.wing }} · {{ u.flatNumber }}
-              </span>
-              @if (isBlocked(u)) {
-                <span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[11px] font-medium text-rose-700">
-                  Suspended until {{ u.blockedUntil | date: 'MMM d' }}
+              <p class="text-[12px] text-[#8A8881]">
+                {{ u.residenceStatus === 'RESIDING_OWNER' ? 'Residing Owner' : 'Tenant' }}
+                · {{ u.totalBookings }} booking{{ u.totalBookings === 1 ? '' : 's' }}
+                @if (u.noShowCount > 0) {
+                  · <span class="text-rose-600 font-medium">{{ u.noShowCount }} no-show{{ u.noShowCount === 1 ? '' : 's' }}</span>
+                }
+              </p>
+              @if (u.statusReason) {
+                <p class="text-[12px] text-rose-700">Note: {{ u.statusReason }}</p>
+              }
+            </div>
+
+            <!-- Role Pill (Booking Admin) or Role Dropdown (Super Admin) -->
+            <div class="shrink-0 flex items-center gap-2">
+              @if (authService.isSuperAdmin()) {
+                <select
+                  [attr.aria-label]="'Role for ' + u.firstName + ' ' + u.lastName"
+                  [ngModel]="u.role"
+                  (ngModelChange)="changeRole(u, $event)"
+                  [disabled]="busyUserId() === u.id"
+                  class="h-9 px-2.5 rounded-[10px] border border-[#DCD9D0] bg-white text-[12px] font-medium text-[#1F1F1D] outline-none focus:border-[#2C2C2A]">
+                  <option value="RESIDENT">Resident</option>
+                  <option value="BOOKING_ADMIN">Booking Admin</option>
+                  <option value="SUPER_ADMIN">Super Admin</option>
+                </select>
+              } @else {
+                <span class="px-2.5 py-1 rounded-full bg-[#FAF9F6] border border-[#E7E5DF] text-[11px] font-semibold text-[#5C5B56]">
+                  {{ formatRole(u.role) }}
                 </span>
               }
             </div>
-            <p class="text-[12px] text-[#8A8881] truncate">
-              &#64;{{ u.username }} · {{ u.email }} · {{ u.phoneNumber }}
-            </p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            @if (isBlocked(u)) {
+          <!-- Actions Row -->
+          <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-[#F2F0EA]">
+            <button
+              type="button"
+              (click)="openUserDetails(u)"
+              class="h-9 px-3.5 rounded-[9px] border border-[#DCD9D0] bg-[#FAF9F6] text-[12px] font-medium text-[#1F1F1D] hover:border-[#2C2C2A] transition-colors cursor-pointer">
+              View Details
+            </button>
+
+            @if (authService.isSuperAdmin() && isBlocked(u)) {
               <button
                 type="button"
                 (click)="unblock(u)"
                 [disabled]="busyUserId() === u.id"
-                class="h-10 px-3 rounded-[10px] border border-emerald-300 bg-emerald-50 text-emerald-800 text-[12px] font-medium hover:bg-emerald-100 cursor-pointer">
+                class="h-9 px-3 rounded-[9px] border border-emerald-300 bg-emerald-50 text-emerald-800 text-[12px] font-medium hover:bg-emerald-100 cursor-pointer">
                 Lift Suspension
               </button>
             }
 
-            <select
-              [attr.aria-label]="'Role for ' + u.firstName + ' ' + u.lastName"
-              [ngModel]="u.role"
-              (ngModelChange)="changeRole(u, $event)"
-              [disabled]="busyUserId() === u.id"
-              class="h-10 px-3 rounded-[10px] border border-[#DCD9D0] bg-white text-[13px] font-medium text-[#1F1F1D] outline-none focus:border-[#2C2C2A]">
-              <option value="RESIDENT">Resident</option>
-              <option value="BOOKING_ADMIN">Booking Admin</option>
-              <option value="SUPER_ADMIN">Super Admin</option>
-            </select>
+            @if (canManageAccountStatus(u)) {
+              <div class="flex items-center gap-2 ml-auto">
+                @if (u.accountStatus === 'PENDING_APPROVAL') {
+                  <button
+                    type="button"
+                    (click)="openStatusModal(u, 'REJECTED')"
+                    [disabled]="busyUserId() === u.id"
+                    class="h-9 px-3.5 rounded-[9px] border border-rose-200 text-rose-700 text-[12px] font-medium hover:bg-rose-50 cursor-pointer">
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    (click)="approveOrActivate(u)"
+                    [disabled]="busyUserId() === u.id"
+                    class="h-9 px-4 rounded-[9px] bg-emerald-700 text-white text-[12px] font-semibold hover:bg-emerald-800 cursor-pointer">
+                    Approve
+                  </button>
+                } @else if (u.accountStatus === 'ACTIVE') {
+                  <button
+                    type="button"
+                    (click)="openStatusModal(u, 'DEACTIVATED')"
+                    [disabled]="busyUserId() === u.id"
+                    class="h-9 px-3.5 rounded-[9px] border border-rose-200 text-rose-700 text-[12px] font-medium hover:bg-rose-50 cursor-pointer">
+                    Deactivate
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="approveOrActivate(u)"
+                    [disabled]="busyUserId() === u.id"
+                    class="h-9 px-4 rounded-[9px] bg-[#2C2C2A] text-[#F1EFE8] text-[12px] font-medium hover:bg-[#3F3F3C] cursor-pointer">
+                    Activate
+                  </button>
+                }
+              </div>
+            }
           </div>
         </article>
       }
     </div>
   }
 </div>
+
+<!-- Full User Details Bottom Sheet / Drawer -->
+@if (showDetailModal() && selectedDetail(); as d) {
+  <div
+    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] sm:p-4 animate-fade-in"
+    (click)="closeModals()">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="user-detail-title"
+      (click)="$event.stopPropagation()"
+      class="w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto bg-white rounded-t-[24px] sm:rounded-[22px] p-6 pb-safe shadow-2xl animate-sheet-up space-y-5">
+      <div class="w-10 h-1 rounded-full bg-[#E0DDD5] mx-auto sm:hidden"></div>
+
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="user-detail-title" class="font-serif-display text-[24px] leading-tight text-[#1F1F1D]">
+            {{ d.firstName }}{{ d.middleName ? ' ' + d.middleName : '' }} {{ d.lastName }}
+          </h3>
+          <p class="text-[13px] text-[#8A8881] mt-0.5">&#64;{{ d.username }} · {{ formatRole(d.role) }}</p>
+        </div>
+        <button
+          type="button"
+          (click)="closeModals()"
+          aria-label="Close resident details"
+          class="w-9 h-9 rounded-full bg-[#F3F1EC] text-[#5C5B56] hover:text-[#1F1F1D] flex items-center justify-center cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <dl class="grid grid-cols-2 gap-3 text-[13px] bg-[#FAF9F6] border border-[#EFECE5] rounded-[16px] p-4">
+        <div>
+          <dt class="text-[11px] text-[#8A8881] uppercase">Account Status</dt>
+          <dd class="font-semibold text-[#1F1F1D] mt-0.5">{{ formatAccountStatus(d.accountStatus) }}</dd>
+        </div>
+        <div>
+          <dt class="text-[11px] text-[#8A8881] uppercase">Residence</dt>
+          <dd class="font-semibold text-[#1F1F1D] mt-0.5">
+            Wing {{ d.wing }} · Flat {{ d.flatNumber }} ({{ d.residenceStatus === 'RESIDING_OWNER' ? 'Owner' : 'Tenant' }})
+          </dd>
+        </div>
+        <div class="col-span-2 sm:col-span-1">
+          <dt class="text-[11px] text-[#8A8881] uppercase">Email</dt>
+          <dd class="mt-0.5 truncate">
+            <a [href]="'mailto:' + d.email" class="text-[#1F1F1D] font-medium underline underline-offset-2">{{ d.email }}</a>
+          </dd>
+        </div>
+        <div>
+          <dt class="text-[11px] text-[#8A8881] uppercase">Phone</dt>
+          <dd class="mt-0.5">
+            <a [href]="'tel:' + d.phoneNumber" class="text-[#1F1F1D] font-medium underline underline-offset-2">{{ d.phoneNumber }}</a>
+          </dd>
+        </div>
+        <div>
+          <dt class="text-[11px] text-[#8A8881] uppercase">Date of Birth</dt>
+          <dd class="font-medium text-[#1F1F1D] mt-0.5">{{ d.dob ? (d.dob | date: 'mediumDate') : '—' }}</dd>
+        </div>
+        <div>
+          <dt class="text-[11px] text-[#8A8881] uppercase">Registered On</dt>
+          <dd class="font-medium text-[#1F1F1D] mt-0.5">{{ d.createdAt ? (d.createdAt | date: 'mediumDate') : '—' }}</dd>
+        </div>
+        <div>
+          <dt class="text-[11px] text-[#8A8881] uppercase">Total Bookings</dt>
+          <dd class="font-semibold text-[#1F1F1D] mt-0.5">{{ d.totalBookings }}</dd>
+        </div>
+        <div>
+          <dt class="text-[11px] text-[#8A8881] uppercase">No-Shows</dt>
+          <dd class="font-semibold text-rose-700 mt-0.5">{{ d.noShowCount }}</dd>
+        </div>
+      </dl>
+
+      @if (d.statusReason) {
+        <div class="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-[12px] text-rose-800">
+          <strong>Status Note:</strong> {{ d.statusReason }}
+        </div>
+      }
+
+      <!-- Recent Bookings -->
+      <div class="space-y-2">
+        <h4 class="text-[12px] font-semibold text-[#8A8881] uppercase tracking-[0.7px]">Recent Activity</h4>
+        @if (detailLoading()) {
+          <p class="text-[13px] text-[#8A8881]">Loading booking history...</p>
+        } @else if (d.recentBookings.length === 0) {
+          <p class="text-[13px] text-[#8A8881]">No bookings recorded yet.</p>
+        } @else {
+          <div class="space-y-2">
+            @for (b of d.recentBookings; track b.id) {
+              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] bg-[#FAF9F6] border border-[#EFECE5] text-[12px]">
+                <div>
+                  <span class="font-semibold text-[#1F1F1D]">{{ b.amenity.name }}</span>
+                  <span class="text-[#8A8881] ml-1.5">{{ b.startTime | date: 'MMM d, h:mm a' }}</span>
+                </div>
+                <span class="font-semibold text-[#5C5B56]">{{ b.status }}</span>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <button
+        type="button"
+        (click)="closeModals()"
+        class="w-full h-11 rounded-[12px] border border-[#DCD9D0] text-[14px] font-medium text-[#5C5B56] hover:bg-[#FAF9F6] cursor-pointer">
+        Close
+      </button>
+    </div>
+  </div>
+}
+
+<!-- Deactivate / Reject Confirmation Sheet -->
+@if (statusModalTarget(); as modal) {
+  <div
+    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] sm:p-4 animate-fade-in"
+    (click)="closeModals()">
+    <div
+      role="dialog"
+      aria-modal="true"
+      (click)="$event.stopPropagation()"
+      class="w-full sm:max-w-sm bg-white rounded-t-[24px] sm:rounded-[22px] p-6 pb-safe shadow-2xl animate-sheet-up space-y-4">
+      <div class="w-10 h-1 rounded-full bg-[#E0DDD5] mx-auto sm:hidden"></div>
+
+      <div>
+        <h3 class="font-serif-display text-[22px] text-[#1F1F1D]">
+          {{ modal.nextStatus === 'REJECTED' ? 'Reject Registration?' : 'Deactivate Resident?' }}
+        </h3>
+        <p class="text-[13px] text-[#5C5B56] mt-1.5 leading-relaxed">
+          @if (modal.nextStatus === 'REJECTED') {
+            Reject <strong>{{ modal.user.firstName }} {{ modal.user.lastName }}</strong> (Wing {{ modal.user.wing }}-{{ modal.user.flatNumber }})? They will be notified by email and will not be able to sign in.
+          } @else {
+            Deactivate <strong>{{ modal.user.firstName }} {{ modal.user.lastName }}</strong>? Their active sessions will be revoked immediately until reactivated.
+          }
+        </p>
+      </div>
+
+      <div>
+        <label for="status-reason" class="block text-[12px] font-medium text-[#5C5B56] mb-1">
+          Reason <span class="text-[#A8A59E] font-normal">(optional, included in email)</span>
+        </label>
+        <input
+          id="status-reason"
+          type="text"
+          maxlength="250"
+          placeholder="e.g. Unverified flat occupancy / Moved out"
+          [ngModel]="statusModalReason()"
+          (ngModelChange)="statusModalReason.set($event)"
+          class="w-full h-11 px-3 rounded-[10px] border border-[#DCD9D0] text-[14px] outline-none focus:border-[#2C2C2A]" />
+      </div>
+
+      <div class="flex gap-3 pt-1">
+        <button
+          type="button"
+          (click)="closeModals()"
+          [disabled]="!!busyUserId()"
+          class="flex-1 h-12 rounded-[12px] border border-[#DCD9D0] text-[14px] font-medium text-[#5C5B56] cursor-pointer">
+          Cancel
+        </button>
+        <button
+          type="button"
+          (click)="confirmStatusModal()"
+          [disabled]="!!busyUserId()"
+          class="flex-1 h-12 rounded-[12px] bg-rose-600 text-white text-[14px] font-semibold hover:bg-rose-700 disabled:opacity-50 cursor-pointer">
+          {{ modal.nextStatus === 'REJECTED' ? 'Confirm Reject' : 'Deactivate' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

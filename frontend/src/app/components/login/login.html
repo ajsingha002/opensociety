@@ -19,6 +19,12 @@
 
     <!-- Card -->
     <div class="bg-white border border-[#E7E5DF] rounded-[22px] p-6 sm:p-8 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      @if (infoMessage()) {
+        <div role="status" class="mb-5 px-4 py-3 bg-amber-50 border border-amber-200 rounded-[12px]">
+          <p class="text-[13px] text-amber-900 font-medium leading-relaxed">{{ infoMessage() }}</p>
+        </div>
+      }
+
       @if (errorMessage()) {
         <div role="alert" class="mb-5 px-4 py-3 bg-rose-50 border border-rose-200 rounded-[12px]">
           <p class="text-[13px] text-rose-700 font-medium">{{ errorMessage() }}</p>
@@ -45,9 +51,16 @@
         </div>
 
         <div>
-          <label for="login-password" class="block text-[13px] font-medium text-[#5C5B56] mb-1.5">
-            Password
-          </label>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="login-password" class="block text-[13px] font-medium text-[#5C5B56]">
+              Password
+            </label>
+            <a
+              routerLink="/forgot-password"
+              class="text-[12px] font-medium text-[#5C5B56] hover:text-[#1F1F1D] underline underline-offset-2 transition-colors">
+              Forgot password?
+            </a>
+          </div>
           <div class="relative">
             <input
               id="login-password"
@@ -88,10 +101,6 @@
           <span>Sign in</span>
         </button>
       </form>
-
-      <p class="mt-4 text-center text-[12px] text-[#8A8881]">
-        Need a password reset? Contact the Eastern Groves society office.
-      </p>
 
       <div class="flex items-center gap-3 my-5">
         <div class="flex-1 h-px bg-[#F0EEE8]"></div>

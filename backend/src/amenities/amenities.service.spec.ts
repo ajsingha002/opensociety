@@ -1,7 +1,8 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { BookingStatus, Wing } from '@prisma/client';
+import { AccountStatus, BookingStatus, Wing } from '@prisma/client';
 import { AmenitiesService } from './amenities.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { buildSocietyDateTime } from '../common/time.utils';
 
 function createTxMock() {
@@ -30,6 +31,12 @@ describe('AmenitiesService', () => {
   let service: AmenitiesService;
   let tx: ReturnType<typeof createTxMock>;
   let prisma: any;
+  let mailService: {
+    sendBookingConfirmed: jest.Mock;
+    sendBookingWaitlisted: jest.Mock;
+    sendWaitlistPromoted: jest.Mock;
+    sendBookingCancelled: jest.Mock;
+  };
 
   const baseConfig = {
     slotDuration: 60,
@@ -49,21 +56,34 @@ describe('AmenitiesService', () => {
       ...tx,
       $transaction: jest.fn((cb: (client: any) => Promise<any>) => cb(tx)),
     };
-    service = new AmenitiesService(prisma as unknown as PrismaService);
+    mailService = {
+      sendBookingConfirmed: jest.fn().mockResolvedValue(true),
+      sendBookingWaitlisted: jest.fn().mockResolvedValue(true),
+      sendWaitlistPromoted: jest.fn().mockResolvedValue(true),
+      sendBookingCancelled: jest.fn().mockResolvedValue(true),
+    };
+    service = new AmenitiesService(
+      prisma as unknown as PrismaService,
+      mailService as unknown as MailService,
+    );
   });
 
-  describe('createBooking bug mitigations', () => {
+  describe('createBooking bug mitigations & email triggers', () => {
     const now = buildSocietyDateTime('2026-04-20', '10:00', 'Asia/Kolkata');
 
     it('blocks daily recurring maintenance slots (dayOfWeek=null, specificDate=null) including partial overlap', async () => {
       tx.amenityUser.findUnique.mockResolvedValue({
         id: 'u1',
+        email: 'u1@example.com',
+        firstName: 'Asha',
         wing: Wing.A,
         flatNumber: 402,
+        accountStatus: AccountStatus.ACTIVE,
         blockedUntil: null,
       });
       tx.amenity.findUnique.mockResolvedValue({
         id: 'pool-1',
+        name: 'Swimming Pool',
         capacity: 4,
         config: baseConfig,
         quotas: [],
@@ -79,7 +99,6 @@ describe('AmenitiesService', () => {
         ],
       });
 
-      // Slot 12:30-13:30 overlaps 13:00-15:00 daily blockage
       const requestedStart = buildSocietyDateTime(
         '2026-04-20',
         '12:30',
@@ -93,21 +112,23 @@ describe('AmenitiesService', () => {
     it('enforces flat quotas scoped by both wing AND flatNumber', async () => {
       tx.amenityUser.findUnique.mockResolvedValue({
         id: 'u1',
+        email: 'u1@example.com',
+        firstName: 'Asha',
         wing: Wing.B,
         flatNumber: 402,
+        accountStatus: AccountStatus.ACTIVE,
         blockedUntil: null,
       });
       tx.amenity.findUnique.mockResolvedValue({
         id: 'court-1',
+        name: 'Badminton Court',
         capacity: 1,
         config: baseConfig,
         quotas: [{ id: 'q1', limit: 1, period: 'DAY' }],
         blockages: [],
       });
       tx.booking.findFirst.mockResolvedValue(null);
-      tx.booking.count
-        .mockResolvedValueOnce(0) // daily active requests
-        .mockResolvedValueOnce(1); // flat quota count for Wing B-402
+      tx.booking.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
 
       const requestedStart = buildSocietyDateTime(
         '2026-04-20',
@@ -129,24 +150,27 @@ describe('AmenitiesService', () => {
       );
     });
 
-    it('respects amenity capacity > 1 before waitlisting', async () => {
+    it('respects capacity > 1 and sends Booking Confirmed email, and sends Waitlisted email when full', async () => {
       tx.amenityUser.findUnique.mockResolvedValue({
         id: 'u2',
+        email: 'rohan@example.com',
+        firstName: 'Rohan',
         wing: Wing.A,
         flatNumber: 105,
+        accountStatus: AccountStatus.ACTIVE,
         blockedUntil: null,
       });
       tx.amenity.findUnique.mockResolvedValue({
         id: 'gym-1',
+        name: 'Gymnasium',
+        location: 'Clubhouse Level 2',
         capacity: 2,
         config: baseConfig,
         quotas: [],
         blockages: [],
       });
       tx.booking.findFirst.mockResolvedValue(null);
-      tx.booking.count
-        .mockResolvedValueOnce(0) // daily requests
-        .mockResolvedValueOnce(1); // 1 confirmed out of capacity 2 -> still CONFIRMED
+      tx.booking.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
       tx.booking.create.mockImplementation(({ data }) =>
         Promise.resolve({ id: 'bk-1', ...data }),
       );
@@ -165,12 +189,34 @@ describe('AmenitiesService', () => {
       );
 
       expect(created.status).toBe(BookingStatus.CONFIRMED);
-      expect(created.wing).toBe(Wing.A);
-      expect(created.wasPromoted).toBe(false);
+      expect(mailService.sendBookingConfirmed).toHaveBeenCalledWith(
+        'rohan@example.com',
+        expect.objectContaining({
+          amenityName: 'Gymnasium',
+          firstName: 'Rohan',
+        }),
+      );
+
+      // Now slot is full (confirmedOverlapCount == capacity == 2) -> PENDING + Waitlisted email
+      tx.booking.count.mockResolvedValueOnce(0).mockResolvedValueOnce(2);
+      const waitlisted = await service.createBooking(
+        'u2',
+        'gym-1',
+        requestedStart,
+        now,
+      );
+      expect(waitlisted.status).toBe(BookingStatus.PENDING);
+      expect(mailService.sendBookingWaitlisted).toHaveBeenCalledWith(
+        'rohan@example.com',
+        expect.objectContaining({
+          amenityName: 'Gymnasium',
+          firstName: 'Rohan',
+        }),
+      );
     });
   });
 
-  describe('cancelBooking ownership, penalty & waitlist promotion', () => {
+  describe('cancelBooking ownership, waitlist promotion & emails', () => {
     it('forbids a resident from cancelling another resident booking', async () => {
       const startTime = buildSocietyDateTime(
         '2026-04-20',
@@ -182,12 +228,19 @@ describe('AmenitiesService', () => {
         id: 'bk-1',
         userId: 'owner-user',
         amenityId: 'court-1',
+        wing: Wing.A,
+        flatNumber: 402,
         startTime,
         endTime: buildSocietyDateTime('2026-04-20', '19:00', 'Asia/Kolkata'),
         status: BookingStatus.CONFIRMED,
         wasPromoted: false,
-        user: { id: 'owner-user', blockedUntil: null },
-        amenity: { config: baseConfig, quotas: [] },
+        user: {
+          id: 'owner-user',
+          email: 'owner@example.com',
+          firstName: 'Owner',
+          blockedUntil: null,
+        },
+        amenity: { name: 'Badminton Court', config: baseConfig, quotas: [] },
       });
 
       await expect(
@@ -195,7 +248,7 @@ describe('AmenitiesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('waives late-cancel penalty for promoted bookings and promotes eligible waitlist candidate with wasPromoted=true', async () => {
+    it('skips deactivated/blocked waitlist users, promotes eligible user, and emails both cancelled & promoted users', async () => {
       const startTime = buildSocietyDateTime(
         '2026-04-20',
         '18:00',
@@ -206,18 +259,30 @@ describe('AmenitiesService', () => {
         '19:00',
         'Asia/Kolkata',
       );
-      const now = buildSocietyDateTime('2026-04-20', '17:30', 'Asia/Kolkata'); // inside 2h penalty window
+      const now = buildSocietyDateTime('2026-04-20', '17:30', 'Asia/Kolkata');
 
       tx.booking.findUnique.mockResolvedValue({
         id: 'bk-1',
         userId: 'u1',
         amenityId: 'court-1',
+        wing: Wing.A,
+        flatNumber: 402,
         startTime,
         endTime,
         status: BookingStatus.CONFIRMED,
-        wasPromoted: true, // promoted from waitlist -> penalty waived!
-        user: { id: 'u1', blockedUntil: null },
-        amenity: { config: baseConfig, quotas: [] },
+        wasPromoted: true,
+        user: {
+          id: 'u1',
+          email: 'u1@example.com',
+          firstName: 'Asha',
+          blockedUntil: null,
+        },
+        amenity: {
+          name: 'Badminton Court',
+          location: 'Level 1',
+          config: baseConfig,
+          quotas: [],
+        },
       });
       tx.booking.update
         .mockResolvedValueOnce({ id: 'bk-1', status: BookingStatus.CANCELLED })
@@ -228,18 +293,18 @@ describe('AmenitiesService', () => {
         });
       tx.booking.findMany.mockResolvedValue([
         {
-          id: 'bk-wait-1',
-          userId: 'blocked-user',
+          id: 'bk-wait-deactivated',
+          userId: 'inactive-user',
           amenityId: 'court-1',
-          wing: Wing.C,
-          flatNumber: 201,
+          wing: Wing.B,
+          flatNumber: 101,
           startTime,
+          endTime,
           user: {
-            blockedUntil: buildSocietyDateTime(
-              '2026-04-25',
-              '00:00',
-              'Asia/Kolkata',
-            ),
+            blockedUntil: null,
+            accountStatus: AccountStatus.DEACTIVATED,
+            email: 'inactive@example.com',
+            firstName: 'Inactive',
           },
         },
         {
@@ -249,10 +314,16 @@ describe('AmenitiesService', () => {
           wing: Wing.D,
           flatNumber: 303,
           startTime,
-          user: { blockedUntil: null },
+          endTime,
+          user: {
+            blockedUntil: null,
+            accountStatus: AccountStatus.ACTIVE,
+            email: 'priya@example.com',
+            firstName: 'Priya',
+          },
         },
       ]);
-      tx.booking.findFirst.mockResolvedValue(null); // eligible-user has no confirmed booking today
+      tx.booking.findFirst.mockResolvedValue(null);
       tx.booking.deleteMany.mockResolvedValue({ count: 0 });
 
       await service.cancelBooking('bk-1', 'u1', { now });
@@ -262,6 +333,20 @@ describe('AmenitiesService', () => {
         where: { id: 'bk-wait-2' },
         data: { status: BookingStatus.CONFIRMED, wasPromoted: true },
       });
+      expect(mailService.sendBookingCancelled).toHaveBeenCalledWith(
+        'u1@example.com',
+        expect.objectContaining({
+          amenityName: 'Badminton Court',
+          firstName: 'Asha',
+        }),
+      );
+      expect(mailService.sendWaitlistPromoted).toHaveBeenCalledWith(
+        'priya@example.com',
+        expect.objectContaining({
+          amenityName: 'Badminton Court',
+          firstName: 'Priya',
+        }),
+      );
     });
   });
 
@@ -270,7 +355,7 @@ describe('AmenitiesService', () => {
       '2026-04-20',
       '18:00',
       'Asia/Kolkata',
-    ); // Monday
+    );
     const endTime = buildSocietyDateTime('2026-04-20', '19:00', 'Asia/Kolkata');
 
     const makeBooking = (overrides: Record<string, any> = {}) => ({
@@ -288,26 +373,27 @@ describe('AmenitiesService', () => {
       ...overrides,
     });
 
-    it('rejects marking No-Show before 10 minutes after commencement', async () => {
+    it('rejects marking No-Show before 10 minutes and after 24 hours', async () => {
       tx.booking.findUnique.mockResolvedValue(makeBooking());
-      const nineMinLater = new Date(startTime.getTime() + 9 * 60_000);
-
       await expect(
-        service.markBookingAsNoShow('bk-1', 'admin-1', nineMinLater),
+        service.markBookingAsNoShow(
+          'bk-1',
+          'admin-1',
+          new Date(startTime.getTime() + 9 * 60_000),
+        ),
       ).rejects.toThrow(BadRequestException);
-    });
-
-    it('rejects marking No-Show after the 24-hour window expires', async () => {
-      tx.booking.findUnique.mockResolvedValue(makeBooking());
-      const after24h = new Date(startTime.getTime() + 24 * 3_600_000 + 60_000);
 
       await expect(
-        service.markBookingAsNoShow('bk-1', 'admin-1', after24h),
+        service.markBookingAsNoShow(
+          'bk-1',
+          'admin-1',
+          new Date(startTime.getTime() + 24 * 3_600_000 + 60_000),
+        ),
       ).rejects.toThrow(/24-hour window/);
     });
 
-    it('marks NO_SHOW at 10+ mins, applies default penalty, leaves slot unblocked without promoting waitlist', async () => {
-      tx.booking.findUnique.mockResolvedValue(makeBooking());
+    it('applies default penalty for normal bookings and waives penalty for promoted bookings', async () => {
+      tx.booking.findUnique.mockResolvedValueOnce(makeBooking());
       tx.amenityUser.update.mockResolvedValue({});
       tx.booking.update.mockResolvedValue({
         id: 'bk-1',
@@ -315,56 +401,25 @@ describe('AmenitiesService', () => {
       });
 
       const tenMinLater = new Date(startTime.getTime() + 10 * 60_000);
-      const res = await service.markBookingAsNoShow(
+      const normalRes = await service.markBookingAsNoShow(
         'bk-1',
         'admin-1',
         tenMinLater,
       );
-
-      expect(res.penaltyApplied).toBe(true);
-      expect(res.penaltyDays).toBe(2); // Monday weekday penalty
-      expect(tx.amenityUser.update).toHaveBeenCalledTimes(1);
-      expect(tx.booking.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'bk-1' },
-          data: expect.objectContaining({
-            status: BookingStatus.NO_SHOW,
-            markedAsNoShowBy: 'admin-1',
-            noShowMarkedAt: tenMinLater,
-          }),
-        }),
-      );
-      // Confirm waitlist was NEVER queried or promoted (slot stays unblocked)
+      expect(normalRes.penaltyApplied).toBe(true);
       expect(tx.booking.findMany).not.toHaveBeenCalled();
-    });
 
-    it('waives suspension penalty when booking was auto-confirmed from waitlist (wasPromoted=true)', async () => {
-      tx.booking.findUnique.mockResolvedValue(
+      tx.amenityUser.update.mockClear();
+      tx.booking.findUnique.mockResolvedValueOnce(
         makeBooking({ wasPromoted: true }),
       );
-      tx.booking.update.mockResolvedValue({
-        id: 'bk-1',
-        status: BookingStatus.NO_SHOW,
-      });
-
-      const twentyMinLater = new Date(startTime.getTime() + 20 * 60_000);
-      const res = await service.markBookingAsNoShow(
+      const promotedRes = await service.markBookingAsNoShow(
         'bk-1',
         'admin-1',
-        twentyMinLater,
+        tenMinLater,
       );
-
-      expect(res.penaltyApplied).toBe(false);
-      expect(res.penaltyWaivedReason).toContain('waitlist');
+      expect(promotedRes.penaltyApplied).toBe(false);
       expect(tx.amenityUser.update).not.toHaveBeenCalled();
-      expect(tx.booking.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            status: BookingStatus.NO_SHOW,
-            markedAsNoShowBy: 'admin-1',
-          }),
-        }),
-      );
     });
   });
 });

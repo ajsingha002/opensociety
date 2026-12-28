@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 
 @Component({
@@ -10,19 +10,30 @@ import { AuthService } from '../../services/auth.service';
   templateUrl: './login.html',
   styleUrl: './login.scss',
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly isSubmitting = signal(false);
   readonly errorMessage = signal('');
+  readonly infoMessage = signal('');
   readonly showPassword = signal(false);
 
   readonly loginForm = this.fb.nonNullable.group({
     username: ['', [Validators.required]],
     password: ['', [Validators.required]],
   });
+
+  ngOnInit(): void {
+    const registered = this.route.snapshot.queryParamMap.get('registered');
+    if (registered === 'pending') {
+      this.infoMessage.set(
+        'Registration submitted! Your account is awaiting approval by society management. We will email you once it is active.',
+      );
+    }
+  }
 
   isFieldInvalid(fieldName: 'username' | 'password'): boolean {
     const control = this.loginForm.get(fieldName);
@@ -41,6 +52,7 @@ export class LoginComponent {
 
     this.isSubmitting.set(true);
     this.errorMessage.set('');
+    this.infoMessage.set('');
 
     this.authService.login(this.loginForm.getRawValue()).subscribe({
       next: (res) => {
