@@ -1,56 +1,219 @@
-<nav class="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-200/60 font-[DM_Sans]">
-    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+<!-- Sticky Top Header -->
+<header class="sticky top-0 z-40 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#E7E5DF]">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
 
-        <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-[8px] bg-[#2C2C2A] flex items-center justify-center">
-                <span class="text-[#F1EFE8] font-['DM_Serif_Display'] text-lg">O</span>
-            </div>
-            <span class="font-['DM_Serif_Display'] text-[20px] text-gray-900 tracking-tight">Open Society</span>
-        </div>
+    <!-- Brand -->
+    <a routerLink="/amenities" class="flex items-center gap-2.5 min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2C2C2A] rounded-lg">
+      <div class="w-8 h-8 rounded-[9px] bg-[#2C2C2A] flex items-center justify-center shrink-0 shadow-xs">
+        <span class="text-[#F1EFE8] font-serif-display text-lg leading-none">E</span>
+      </div>
+      <div class="leading-tight">
+        <span class="font-serif-display text-[19px] text-[#1F1F1D] tracking-[-0.2px] block">Eastern Groves</span>
+        <span class="text-[10px] uppercase tracking-[0.9px] text-[#8A8881] hidden sm:block">Open Society</span>
+      </div>
+    </a>
 
-        <div class="hidden md:flex items-center gap-6">
-            <a routerLink="/amenities" routerLinkActive="text-gray-900 font-medium"
-                [routerLinkActiveOptions]="{exact: true}"
-                class="text-[14px] text-gray-500 hover:text-gray-900 transition-colors">
-                Amenities
-            </a>
-            <a routerLink="/amenities/my-bookings" routerLinkActive="text-gray-900 font-medium"
-                class="text-[14px] text-gray-500 hover:text-gray-900 transition-colors">
-                My Bookings
-            </a>
-        </div>
+    <!-- Desktop Navigation -->
+    <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-1">
+      <a
+        routerLink="/amenities"
+        routerLinkActive
+        #deskAmenities="routerLinkActive"
+        [routerLinkActiveOptions]="{ exact: true }"
+        [class.bg-[#ECEAE3]]="deskAmenities.isActive"
+        [class.text-[#1F1F1D]]="deskAmenities.isActive"
+        [class.font-medium]="deskAmenities.isActive"
+        [class.text-[#5C5B56]]="!deskAmenities.isActive"
+        class="px-3.5 py-2 rounded-[9px] text-[14px] hover:text-[#1F1F1D] hover:bg-[#F3F1EC] transition-colors">
+        Amenities
+      </a>
+      <a
+        routerLink="/amenities/my-bookings"
+        routerLinkActive
+        #deskBookings="routerLinkActive"
+        [class.bg-[#ECEAE3]]="deskBookings.isActive"
+        [class.text-[#1F1F1D]]="deskBookings.isActive"
+        [class.font-medium]="deskBookings.isActive"
+        [class.text-[#5C5B56]]="!deskBookings.isActive"
+        class="px-3.5 py-2 rounded-[9px] text-[14px] hover:text-[#1F1F1D] hover:bg-[#F3F1EC] transition-colors">
+        My Bookings
+      </a>
+      @if (isAdmin()) {
+        <a
+          routerLink="/admin"
+          routerLinkActive
+          #deskAdmin="routerLinkActive"
+          [class.bg-[#2C2C2A]]="deskAdmin.isActive"
+          [class.text-[#F1EFE8]]="deskAdmin.isActive"
+          [class.font-medium]="deskAdmin.isActive"
+          [class.text-[#5C5B56]]="!deskAdmin.isActive"
+          [class.hover:bg-[#F3F1EC]]="!deskAdmin.isActive"
+          class="px-3.5 py-2 rounded-[9px] text-[14px] transition-colors flex items-center gap-1.5">
+          <span>Admin</span>
+          @if (isSuperAdmin()) {
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100/90 text-amber-900 font-semibold leading-none">
+              SUPER
+            </span>
+          }
+        </a>
+      }
+    </nav>
 
-        <div class="flex items-center gap-2 md:gap-4">
-            <button
-                class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-all">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    class="text-gray-600">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
-                </svg>
-            </button>
+    <!-- Right Account Controls -->
+    <div class="flex items-center gap-2">
+      @if (user(); as u) {
+        <span class="hidden lg:inline-flex items-center px-2.5 py-1 rounded-full bg-[#F3F1EC] border border-[#E7E5DF] text-[12px] text-[#5C5B56] font-medium">
+          Wing {{ u.wing }} · {{ u.flatNumber }}
+        </span>
+      }
 
-            <button (click)="onLogout()"
-                class="hidden sm:block h-9 px-4 rounded-[8px] bg-[#2C2C2A] text-[#F1EFE8] text-[13px] font-medium hover:bg-[#444441] transition-all">
-                Logout
-            </button>
-
-            <button (click)="toggleMenu()" class="md:hidden p-2 text-gray-600">
-                <svg *ngIf="!isMenuOpen" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-                <svg *ngIf="isMenuOpen" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path d="M6 18L18 6M6 6l12 12"></path>
-                </svg>
-            </button>
-        </div>
+      <button
+        type="button"
+        (click)="toggleProfile()"
+        [attr.aria-expanded]="isProfileOpen()"
+        aria-label="Open profile menu"
+        class="min-w-[40px] h-10 px-2.5 rounded-full bg-white border border-[#E7E5DF] hover:border-[#C9C6BC] flex items-center justify-center gap-2 transition-colors cursor-pointer">
+        <span class="w-6 h-6 rounded-full bg-[#2C2C2A] text-[#F1EFE8] text-[11px] font-semibold flex items-center justify-center">
+          {{ initials() }}
+        </span>
+        <span class="hidden sm:inline text-[13px] font-medium text-[#1F1F1D] max-w-[110px] truncate">
+          {{ user()?.firstName || 'Account' }}
+        </span>
+      </button>
     </div>
+  </div>
+</header>
 
-    <div *ngIf="isMenuOpen" class="md:hidden border-t border-gray-100 bg-white px-4 py-4 space-y-3 animate-in slide-in-from-top duration-200">
-        <a routerLink="/amenities" (click)="isMenuOpen = false" class="block text-[15px] text-gray-600 font-medium">Amenities</a>
-        <a routerLink="/amenities/my-bookings" (click)="isMenuOpen = false" class="block text-[15px] text-gray-600 font-medium">My Bookings</a>
-        <button (click)="onLogout()" class="w-full text-left text-[15px] text-red-500 font-medium pt-2 border-t border-gray-50">
-            Logout
+<!-- Profile Drawer / Popover -->
+@if (isProfileOpen()) {
+  <div
+    class="fixed inset-0 z-50 flex items-end sm:items-start sm:justify-end bg-black/35 backdrop-blur-[2px] sm:p-4 sm:pt-16 animate-fade-in"
+    (click)="closeProfile()">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Resident profile"
+      (click)="$event.stopPropagation()"
+      class="w-full sm:w-[340px] bg-white rounded-t-[24px] sm:rounded-[20px] border border-[#E7E5DF] shadow-xl p-5 pb-safe animate-sheet-up">
+
+      <!-- Drag handle (mobile) -->
+      <div class="w-10 h-1 rounded-full bg-[#E0DDD5] mx-auto mb-4 sm:hidden"></div>
+
+      @if (user(); as u) {
+        <div class="flex items-center gap-3.5 pb-4 border-b border-[#F0EEE8]">
+          <div class="w-12 h-12 rounded-2xl bg-[#2C2C2A] text-[#F1EFE8] font-serif-display text-xl flex items-center justify-center shrink-0">
+            {{ initials() }}
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-[16px] font-semibold text-[#1F1F1D] truncate">
+              {{ u.firstName }} {{ u.lastName }}
+            </p>
+            <p class="text-[13px] text-[#8A8881] truncate">&#64;{{ u.username }}</p>
+          </div>
+        </div>
+
+        <div class="py-4 space-y-2.5 text-[13px]">
+          <div class="flex items-center justify-between">
+            <span class="text-[#8A8881]">Residence</span>
+            <span class="font-medium text-[#1F1F1D]">Wing {{ u.wing }} · Flat {{ u.flatNumber }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[#8A8881]">Status</span>
+            <span class="font-medium text-[#1F1F1D]">
+              {{ u.residenceStatus === 'RESIDING_OWNER' ? 'Residing Owner' : 'Tenant' }}
+            </span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[#8A8881]">Access Role</span>
+            <span
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+              [class.bg-amber-100]="u.role === 'SUPER_ADMIN'"
+              [class.text-amber-900]="u.role === 'SUPER_ADMIN'"
+              [class.bg-stone-200]="u.role === 'BOOKING_ADMIN'"
+              [class.text-stone-800]="u.role === 'BOOKING_ADMIN'"
+              [class.bg-[#F3F1EC]]="u.role === 'RESIDENT'"
+              [class.text-[#5C5B56]]="u.role === 'RESIDENT'">
+              {{ roleLabel() }}
+            </span>
+          </div>
+        </div>
+
+        @if (activeBlockUntil(); as blockedDate) {
+          <div class="mb-4 p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-[12px] text-rose-800">
+            <p class="font-semibold">Booking privileges suspended</p>
+            <p class="mt-0.5 text-rose-700">Until {{ blockedDate | date: 'mediumDate' }}</p>
+          </div>
+        }
+      } @else {
+        <p class="text-[14px] text-[#5C5B56] pb-4">Signed in to Eastern Groves</p>
+      }
+
+      <div class="flex flex-col gap-2 pt-2 border-t border-[#F0EEE8]">
+        <button
+          type="button"
+          (click)="onLogout()"
+          class="w-full h-11 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-700 text-[14px] font-medium hover:bg-rose-100 transition-colors cursor-pointer">
+          Sign Out
         </button>
+        <button
+          type="button"
+          (click)="closeProfile()"
+          class="w-full h-11 rounded-[12px] border border-[#E7E5DF] text-[#5C5B56] text-[14px] font-medium hover:bg-[#FAF9F6] transition-colors sm:hidden cursor-pointer">
+          Close
+        </button>
+      </div>
     </div>
+  </div>
+}
+
+<!-- Mobile Fixed Bottom Tab Bar -->
+<nav
+  aria-label="Mobile navigation"
+  class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E7E5DF] pb-safe">
+  <div class="grid h-14 max-w-md mx-auto px-2" [class.grid-cols-3]="isAdmin()" [class.grid-cols-2]="!isAdmin()">
+    <a
+      routerLink="/amenities"
+      routerLinkActive
+      #mobAmenities="routerLinkActive"
+      [routerLinkActiveOptions]="{ exact: true }"
+      [class.text-[#1F1F1D]]="mobAmenities.isActive"
+      [class.font-semibold]="mobAmenities.isActive"
+      [class.text-[#8A8881]]="!mobAmenities.isActive"
+      class="flex flex-col items-center justify-center gap-0.5 hover:text-[#1F1F1D] transition-colors">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5L12 4l9 5.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" />
+      </svg>
+      <span class="text-[11px]">Amenities</span>
+    </a>
+
+    <a
+      routerLink="/amenities/my-bookings"
+      routerLinkActive
+      #mobBookings="routerLinkActive"
+      [class.text-[#1F1F1D]]="mobBookings.isActive"
+      [class.font-semibold]="mobBookings.isActive"
+      [class.text-[#8A8881]]="!mobBookings.isActive"
+      class="flex flex-col items-center justify-center gap-0.5 hover:text-[#1F1F1D] transition-colors">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+      </svg>
+      <span class="text-[11px]">Bookings</span>
+    </a>
+
+    @if (isAdmin()) {
+      <a
+        routerLink="/admin"
+        routerLinkActive
+        #mobAdmin="routerLinkActive"
+        [class.text-[#1F1F1D]]="mobAdmin.isActive"
+        [class.font-semibold]="mobAdmin.isActive"
+        [class.text-[#8A8881]]="!mobAdmin.isActive"
+        class="flex flex-col items-center justify-center gap-0.5 hover:text-[#1F1F1D] transition-colors">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z" />
+        </svg>
+        <span class="text-[11px]">Admin</span>
+      </a>
+    }
+  </div>
 </nav>

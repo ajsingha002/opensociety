@@ -1,142 +1,367 @@
-<div class="min-h-screen bg-gray-50 px-4 py-10 font-[DM_Sans]">
-  <div class="max-w-5xl mx-auto">
+<div class="px-4 sm:px-6 py-5 sm:py-8">
+  <div class="max-w-5xl mx-auto space-y-5">
 
-    <div *ngIf="loading" class="grid grid-cols-1 md:grid-cols-3 gap-6 animate-pulse">
-      <div class="bg-white border border-gray-200/60 rounded-[16px] p-6 space-y-3">
-        <div class="h-5 bg-gray-100 rounded w-2/3"></div>
-        <div class="h-3 bg-gray-100 rounded w-full"></div>
-        <div class="h-3 bg-gray-100 rounded w-4/5"></div>
-      </div>
-      <div class="md:col-span-2 bg-white border border-gray-200/60 rounded-[16px] p-6">
-        <div class="h-5 bg-gray-100 rounded w-1/3 mb-4"></div>
-        <div class="grid grid-cols-4 gap-2">
-          <div *ngFor="let i of [1,2,3,4,5,6,7,8]" class="h-14 bg-gray-100 rounded-[10px]"></div>
+    <!-- Loading Skeleton -->
+    @if (loading()) {
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5 animate-pulse">
+        <div class="bg-white border border-[#E7E5DF] rounded-[20px] p-5 space-y-3">
+          <div class="h-6 bg-[#F3F1EC] rounded w-2/3"></div>
+          <div class="h-4 bg-[#F3F1EC] rounded w-full"></div>
+          <div class="h-4 bg-[#F3F1EC] rounded w-4/5"></div>
+        </div>
+        <div class="md:col-span-2 bg-white border border-[#E7E5DF] rounded-[20px] p-5 space-y-4">
+          <div class="flex gap-2">
+            @for (i of [1, 2, 3, 4, 5]; track i) {
+              <div class="h-16 w-16 rounded-[14px] bg-[#F3F1EC]"></div>
+            }
+          </div>
+          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+            @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
+              <div class="h-16 rounded-[12px] bg-[#F3F1EC]"></div>
+            }
+          </div>
         </div>
       </div>
-    </div>
-
-    <div *ngIf="!loading && amenity">
-      <nav class="flex items-center gap-2 text-[13px] text-gray-400 mb-6">
-        <a routerLink="/amenities" class="hover:text-gray-700 transition-colors">Amenities</a>
+    } @else if (amenity(); as a) {
+      <!-- Breadcrumb / Back -->
+      <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-[13px] text-[#8A8881]">
+        <a routerLink="/amenities" class="inline-flex items-center gap-1 text-[#5C5B56] hover:text-[#1F1F1D] font-medium py-1">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          <span>Amenities</span>
+        </a>
         <span>/</span>
-        <span class="text-gray-700">{{ amenity.name }}</span>
+        <span class="text-[#1F1F1D] font-medium truncate">{{ a.name }}</span>
       </nav>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div class="flex flex-col gap-4">
-          <div class="bg-white border border-gray-200/60 rounded-[16px] p-5">
-            <div class="w-9 h-9 rounded-[10px] bg-gray-100 flex items-center justify-center mb-3">
-              <svg width="16" height="16" fill="none" viewBox="0 0 24 24">
-                <path d="M3 9.5L12 4l9 5.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" stroke="#888780" stroke-width="1.5"
-                  stroke-linejoin="round" />
-              </svg>
-            </div>
-            <h1 class="font-['DM_Serif_Display'] text-[22px] font-normal text-gray-900 tracking-[-0.2px] mb-1">{{
-              amenity.name }}</h1>
-            <p class="text-[13px] text-gray-500 font-light leading-relaxed">{{ amenity.description }}</p>
-
-            <div class="border-t border-gray-100 mt-4 pt-4" *ngIf="amenity.quotas?.length">
-              <p class="text-[11px] font-medium text-gray-400 uppercase tracking-[0.6px] mb-2">Booking limits</p>
-              <ul class="space-y-1">
-                <li *ngFor="let q of amenity.quotas" class="flex items-center gap-2 text-[13px] text-gray-600">
-                  <span class="w-1.5 h-1.5 rounded-full bg-gray-300 inline-block"></span>
-                  {{ q.limit }} booking{{ q.limit > 1 ? 's' : '' }} per {{ q.period }}
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <div class="bg-white border border-gray-200/60 rounded-[16px] p-5">
-            <label class="block text-[11px] font-medium text-gray-400 uppercase tracking-[0.6px] mb-3">Select
-              Date</label>
-            <input type="date" [min]="minDate" [(ngModel)]="selectedDate" (change)="onDateChange()"
-              class="w-full h-11 border border-gray-200 rounded-[10px] px-3.5 text-sm text-gray-900 bg-white outline-none transition-all focus:border-[#2C2C2A] focus:ring-2 focus:ring-[#2C2C2A]/[0.07]">
-          </div>
-
-          <div class="bg-white border border-gray-200/60 rounded-[16px] p-5">
-            <p class="text-[11px] font-medium text-gray-400 uppercase tracking-[0.6px] mb-3">Legend</p>
-            <div class="space-y-2">
-              <div class="flex items-center gap-2.5">
-                <span class="w-8 h-6 rounded-[6px] border border-gray-200 bg-white inline-block"></span>
-                <span class="text-[13px] text-gray-500">Available</span>
-              </div>
-              <div class="flex items-center gap-2.5">
-                <span class="w-8 h-6 rounded-[6px] border border-red-100 bg-red-50 inline-block"></span>
-                <span class="text-[13px] text-gray-500">Booked (Waitlist available)</span>
-              </div>
-            </div>
-          </div>
+      <!-- Active Suspension Warning -->
+      @if (authService.activeBlockUntil(); as blockedDate) {
+        <div role="alert" class="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-[13px] text-rose-800">
+          Your booking privileges are suspended until <strong>{{ blockedDate | date: 'mediumDate' }}</strong>.
         </div>
+      }
 
-        <div class="md:col-span-2 flex flex-col gap-4">
-          <div *ngIf="errorMessage" class="px-4 py-3 bg-red-50 border border-red-200 rounded-[10px]">
-            <p class="text-[13px] text-red-700 font-medium">{{ errorMessage }}</p>
-          </div>
-          <div *ngIf="successMessage" class="px-4 py-3 bg-green-50 border border-green-200 rounded-[10px]">
-            <p class="text-[13px] text-green-700 font-medium">{{ successMessage }}</p>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+        <!-- Amenity Info & Collapsible Rules (compact on mobile, sidebar on desktop) -->
+        <aside class="bg-white border border-[#E7E5DF] rounded-[20px] p-5 space-y-4">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h1 class="font-serif-display text-[24px] leading-tight text-[#1F1F1D]">
+                {{ a.name }}
+              </h1>
+              @if (a.config) {
+                <span class="shrink-0 px-2.5 py-1 rounded-full bg-[#F3F1EC] text-[11px] font-medium text-[#5C5B56]">
+                  {{ a.config.slotDuration }} min
+                </span>
+              }
+            </div>
+            @if (a.location) {
+              <p class="text-[12px] text-[#8A8881] mt-1">{{ a.location }}</p>
+            }
+            @if (a.description) {
+              <p class="text-[13px] text-[#5C5B56] leading-relaxed mt-2">{{ a.description }}</p>
+            }
           </div>
 
-          <div class="bg-white border border-gray-200/60 rounded-[16px] p-5">
-            <div class="flex items-center justify-between mb-5">
+          <!-- Mobile Rules Toggle -->
+          <button
+            type="button"
+            (click)="toggleRules()"
+            class="md:hidden w-full flex items-center justify-between pt-3 border-t border-[#F2F0EA] text-[13px] font-medium text-[#5C5B56] cursor-pointer">
+            <span>Quotas, Window &amp; Penalties</span>
+            <svg
+              width="16"
+              height="16"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2"
+              class="transition-transform"
+              [class.rotate-180]="rulesExpanded()">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <!-- Rules Body (always shown on md+, collapsible on mobile) -->
+          <div class="space-y-4 border-t border-[#F2F0EA] pt-4" [class.hidden]="!rulesExpanded()" [class.md:block]="true">
+            @if (a.config; as cfg) {
+              <div class="grid grid-cols-2 gap-2.5 text-[12px]">
+                <div class="p-2.5 rounded-[12px] bg-[#FAF9F6] border border-[#EFECE5]">
+                  <span class="text-[#8A8881] block">Hours</span>
+                  <span class="font-medium text-[#1F1F1D] mt-0.5 block">
+                    {{ cfg.operationalStart }} – {{ cfg.operationalEnd }}
+                  </span>
+                </div>
+                <div class="p-2.5 rounded-[12px] bg-[#FAF9F6] border border-[#EFECE5]">
+                  <span class="text-[#8A8881] block">Window</span>
+                  <span class="font-medium text-[#1F1F1D] mt-0.5 block">
+                    {{ cfg.openWindowDays }}d prior · {{ cfg.openWindowTime }}
+                  </span>
+                </div>
+                <div class="p-2.5 rounded-[12px] bg-[#FAF9F6] border border-[#EFECE5]">
+                  <span class="text-[#8A8881] block">Free Cancel</span>
+                  <span class="font-medium text-[#1F1F1D] mt-0.5 block">
+                    &gt; {{ cfg.penaltyHours }}h before
+                  </span>
+                </div>
+                <div class="p-2.5 rounded-[12px] bg-[#FAF9F6] border border-[#EFECE5]">
+                  <span class="text-[#8A8881] block">Penalty</span>
+                  <span class="font-medium text-[#1F1F1D] mt-0.5 block">
+                    {{ cfg.penaltyDays }}d / {{ cfg.weekendPenaltyDays }}d wknd
+                  </span>
+                </div>
+              </div>
+            }
+
+            @if (a.quotas?.length) {
               <div>
-                <h2 class="text-[15px] font-medium text-gray-900">Slots</h2>
-                <p class="text-[13px] text-gray-400 mt-0.5" *ngIf="selectedDate">
-                  {{ selectedDate | date:'EEEE, MMMM d' }}
+                <p class="text-[11px] font-semibold text-[#8A8881] uppercase tracking-[0.7px] mb-2">
+                  Flat Limits
+                </p>
+                <ul class="space-y-1.5">
+                  @for (q of a.quotas; track q.id) {
+                    <li class="flex items-center gap-2 text-[13px] text-[#5C5B56]">
+                      <span class="w-1.5 h-1.5 rounded-full bg-[#2C2C2A]"></span>
+                      <span>{{ q.limit }} booking{{ q.limit > 1 ? 's' : '' }} per {{ q.period.toLowerCase() }}</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+
+            <!-- Legend -->
+            <div class="pt-3 border-t border-[#F2F0EA]">
+              <p class="text-[11px] font-semibold text-[#8A8881] uppercase tracking-[0.7px] mb-2">Legend</p>
+              <div class="grid grid-cols-2 gap-2 text-[12px] text-[#5C5B56]">
+                <div class="flex items-center gap-2">
+                  <span class="w-4 h-4 rounded border border-[#DCD9D0] bg-white"></span>
+                  <span>Available</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-4 h-4 rounded border border-rose-200 bg-rose-50"></span>
+                  <span>Waitlist</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-4 h-4 rounded border border-emerald-300 bg-emerald-50"></span>
+                  <span>Your Slot</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-4 h-4 rounded border border-[#E5E2DA] bg-[#F3F1EC]"></span>
+                  <span>Blocked</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Date Strip & Slot Grid -->
+        <section class="md:col-span-2 space-y-4">
+          @if (errorMessage()) {
+            <div role="alert" class="px-4 py-3 bg-rose-50 border border-rose-200 rounded-[14px]">
+              <p class="text-[13px] text-rose-700 font-medium">{{ errorMessage() }}</p>
+            </div>
+          }
+          @if (successMessage()) {
+            <div role="status" class="px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-[14px]">
+              <p class="text-[13px] text-emerald-800 font-medium">{{ successMessage() }}</p>
+            </div>
+          }
+
+          <!-- Quick Date Picker Card -->
+          <div class="bg-white border border-[#E7E5DF] rounded-[20px] p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h2 class="text-[15px] font-semibold text-[#1F1F1D]">Choose Date</h2>
+                <p class="text-[12px] text-[#8A8881]">
+                  {{ selectedDateObj() | date: 'EEEE, MMMM d' }}
                 </p>
               </div>
+              <label class="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] border border-[#DCD9D0] bg-[#FAF9F6] text-[12px] font-medium text-[#5C5B56] hover:border-[#2C2C2A] cursor-pointer">
+                <svg class="sm:hidden" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <input
+                  type="date"
+                  aria-label="Pick a specific date"
+                  [min]="minDate"
+                  [value]="selectedDate()"
+                  (change)="onNativeDateChange($event)"
+                  class="sr-only sm:not-sr-only sm:w-[126px] sm:bg-transparent sm:text-[12px] sm:text-[#1F1F1D] sm:outline-none" />
+              </label>
             </div>
 
-            <div *ngIf="slots.length > 0" class="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              <button *ngFor="let slot of slots" (click)="openConfirmation(slot)" [ngClass]="{
-                  'border-red-100 bg-red-50': isBooked(slot),
-                  'border-gray-200 bg-white hover:border-[#2C2C2A] hover:bg-[#2C2C2A] group': !isBooked(slot)
-                }"
-                class="h-14 rounded-[10px] border flex flex-col items-center justify-center gap-0.5 transition-all duration-150">
-
-                <span class="text-[13px] font-medium transition-colors"
-                  [ngClass]="isBooked(slot) ? 'text-red-400' : 'text-gray-700 group-hover:text-[#F1EFE8]'">
-                  {{ slot | date:'h:mm' }}
-                </span>
-                <span class="text-[11px] transition-colors"
-                  [ngClass]="isBooked(slot) ? 'text-red-300' : 'text-gray-400 group-hover:text-gray-300'">
-                  {{ slot | date:'a' }}
-                </span>
-              </button>
-            </div>
-
-            <div *ngIf="slots.length === 0" class="flex flex-col items-center justify-center py-14 text-center">
-              <p class="text-[14px] font-medium text-gray-500">No slots available</p>
-              <p class="text-[13px] text-gray-400 mt-1">Try selecting a different date</p>
+            <!-- Horizontal 7-Day Strip -->
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
+              @for (d of quickDates; track d.key) {
+                <button
+                  type="button"
+                  (click)="selectDate(d.key)"
+                  [class.bg-[#2C2C2A]]="selectedDate() === d.key"
+                  [class.text-[#F1EFE8]]="selectedDate() === d.key"
+                  [class.border-[#2C2C2A]]="selectedDate() === d.key"
+                  [class.bg-[#FAF9F6]]="selectedDate() !== d.key"
+                  [class.text-[#1F1F1D]]="selectedDate() !== d.key"
+                  [class.border-[#E7E5DF]]="selectedDate() !== d.key"
+                  class="shrink-0 w-[64px] h-[68px] rounded-[14px] border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer hover:border-[#2C2C2A]">
+                  <span
+                    class="text-[10px] font-medium uppercase tracking-wide"
+                    [class.text-[#D3D1C7]]="selectedDate() === d.key"
+                    [class.text-[#8A8881]]="selectedDate() !== d.key">
+                    {{ d.dayShort }}
+                  </span>
+                  <span class="text-[18px] font-semibold leading-tight">{{ d.dayNum }}</span>
+                  <span
+                    class="text-[10px]"
+                    [class.text-[#D3D1C7]]="selectedDate() === d.key"
+                    [class.text-[#8A8881]]="selectedDate() !== d.key">
+                    {{ d.monthShort }}
+                  </span>
+                </button>
+              }
             </div>
           </div>
-        </div>
+
+          <!-- Slots Card -->
+          <div class="bg-white border border-[#E7E5DF] rounded-[20px] p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-[15px] font-semibold text-[#1F1F1D]">Available Slots</h2>
+              @if (slotsLoading()) {
+                <span class="text-[12px] text-[#8A8881]">Updating...</span>
+              } @else {
+                <span class="text-[12px] text-[#8A8881]">{{ slots().length }} slot{{ slots().length === 1 ? '' : 's' }}</span>
+              }
+            </div>
+
+            @if (slots().length > 0) {
+              <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                @for (slot of slots(); track slot.start.getTime()) {
+                  <button
+                    type="button"
+                    [disabled]="isSlotDisabled(slot)"
+                    [title]="slot.blockageReason || ''"
+                    (click)="openConfirmation(slot)"
+                    [class.border-emerald-300]="slot.userBookingStatus === 'CONFIRMED'"
+                    [class.bg-emerald-50]="slot.userBookingStatus === 'CONFIRMED'"
+                    [class.border-amber-300]="slot.userBookingStatus === 'PENDING'"
+                    [class.bg-amber-50]="slot.userBookingStatus === 'PENDING'"
+                    [class.border-[#E7E5DF]]="!!slot.blockageReason"
+                    [class.bg-[#F3F1EC]]="!!slot.blockageReason"
+                    [class.border-rose-200]="!slot.blockageReason && !slot.userBookingStatus && slot.isFull"
+                    [class.bg-rose-50]="!slot.blockageReason && !slot.userBookingStatus && slot.isFull"
+                    [class.border-[#DCD9D0]]="!slot.blockageReason && !slot.userBookingStatus && !slot.isFull"
+                    [class.bg-white]="!slot.blockageReason && !slot.userBookingStatus && !slot.isFull"
+                    [class.hover:border-[#2C2C2A]]="!isSlotDisabled(slot) && !slot.isFull"
+                    [class.hover:bg-[#2C2C2A]]="!isSlotDisabled(slot) && !slot.isFull"
+                    [class.group]="!isSlotDisabled(slot) && !slot.isFull"
+                    [class.cursor-pointer]="!isSlotDisabled(slot)"
+                    [class.cursor-not-allowed]="isSlotDisabled(slot)"
+                    class="min-h-[64px] px-2 py-2 rounded-[13px] border flex flex-col items-center justify-center gap-0.5 transition-all">
+
+                    <span
+                      class="text-[14px] font-semibold leading-tight transition-colors"
+                      [class.text-emerald-800]="slot.userBookingStatus === 'CONFIRMED'"
+                      [class.text-amber-800]="slot.userBookingStatus === 'PENDING'"
+                      [class.text-[#9C9A93]]="!!slot.blockageReason"
+                      [class.line-through]="!!slot.blockageReason"
+                      [class.text-rose-700]="!slot.blockageReason && !slot.userBookingStatus && slot.isFull"
+                      [class.text-[#1F1F1D]]="!slot.blockageReason && !slot.userBookingStatus && !slot.isFull"
+                      [class.group-hover:text-[#F1EFE8]]="!isSlotDisabled(slot) && !slot.isFull">
+                      {{ slot.start | date: 'h:mm' }}
+                      <span class="text-[11px] font-normal">{{ slot.start | date: 'a' }}</span>
+                    </span>
+
+                    @if (slot.userBookingStatus === 'CONFIRMED') {
+                      <span class="text-[10px] font-semibold text-emerald-700">Booked</span>
+                    } @else if (slot.userBookingStatus === 'PENDING') {
+                      <span class="text-[10px] font-semibold text-amber-700">Waitlisted</span>
+                    } @else if (slot.blockageReason) {
+                      <span class="text-[10px] text-[#8A8881] truncate max-w-full">Blocked</span>
+                    } @else if (slot.isFull) {
+                      <span class="text-[10px] font-medium text-rose-600">Waitlist</span>
+                    } @else if (slot.capacity > 1) {
+                      <span class="text-[10px] text-[#8A8881] group-hover:text-[#D3D1C7]">
+                        {{ slot.capacity - slot.bookedCount }}/{{ slot.capacity }} left
+                      </span>
+                    } @else {
+                      <span class="text-[10px] text-[#8A8881] group-hover:text-[#D3D1C7]">Open</span>
+                    }
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="py-12 text-center">
+                <p class="text-[15px] font-medium text-[#5C5B56]">No upcoming slots for this date</p>
+                <p class="text-[13px] text-[#8A8881] mt-1">Select another day above to check availability</p>
+              </div>
+            }
+          </div>
+        </section>
       </div>
-    </div>
-
-    <div *ngIf="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-      <div class="bg-white rounded-[20px] p-6 max-w-sm w-full shadow-2xl animate-in fade-in zoom-in duration-200">
-        <h3 class="text-[18px] font-semibold text-gray-900 mb-2">Confirm Booking</h3>
-        <p class="text-[14px] text-gray-500 leading-relaxed mb-6">
-          Book <strong>{{ amenity?.name }}</strong> on
-          <strong>{{ selectedSlot | date:'MMM d' }}</strong> at <strong>{{ selectedSlot | date:'h:mm a' }}</strong>?
-
-          <span *ngIf="selectedSlot && isBooked(selectedSlot)" class="block mt-2 text-red-500 font-medium italic">
-            This slot is full. You will be placed on the waitlist.
-          </span>
-        </p>
-
-        <div class="flex gap-3">
-          <button (click)="closeModal()"
-            class="flex-1 h-11 rounded-[12px] border border-gray-200 text-[13px] font-medium text-gray-600 hover:bg-gray-50 transition-colors">
-            Cancel
-          </button>
-          <button (click)="confirmBooking()"
-            class="flex-1 h-11 rounded-[12px] bg-[#2C2C2A] text-[#F1EFE8] text-[13px] font-medium hover:bg-black transition-colors">
-            Confirm
-          </button>
-        </div>
+    } @else {
+      <div class="bg-white border border-rose-200 rounded-[20px] p-8 text-center space-y-3">
+        <p class="text-[14px] text-rose-700 font-medium">{{ errorMessage() || 'Amenity not found.' }}</p>
+        <a routerLink="/amenities" class="inline-flex h-10 px-5 items-center rounded-[10px] bg-[#2C2C2A] text-[#F1EFE8] text-[13px] font-medium">
+          Back to Amenities
+        </a>
       </div>
-    </div>
-
+    }
   </div>
 </div>
+
+<!-- Confirmation Bottom Sheet (Mobile) / Modal (Desktop) -->
+@if (showModal() && selectedSlot(); as slot) {
+  <div
+    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] sm:p-4 animate-fade-in"
+    (click)="closeModal()">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-booking-title"
+      (click)="$event.stopPropagation()"
+      class="w-full sm:max-w-sm bg-white rounded-t-[24px] sm:rounded-[22px] p-6 pb-safe shadow-2xl animate-sheet-up">
+      <div class="w-10 h-1 rounded-full bg-[#E0DDD5] mx-auto mb-4 sm:hidden"></div>
+
+      <h3 id="confirm-booking-title" class="font-serif-display text-[22px] text-[#1F1F1D]">
+        {{ slot.isFull ? 'Join Waitlist' : 'Confirm Booking' }}
+      </h3>
+
+      <div class="mt-3 p-3.5 rounded-[14px] bg-[#FAF9F6] border border-[#EFECE5] space-y-1 text-[14px]">
+        <p class="font-semibold text-[#1F1F1D]">{{ amenity()?.name }}</p>
+        <p class="text-[#5C5B56]">
+          {{ slot.start | date: 'EEEE, MMM d' }} · {{ slot.start | date: 'h:mm a' }} – {{ slot.end | date: 'h:mm a' }}
+        </p>
+      </div>
+
+      @if (slot.isFull) {
+        <p class="mt-3 text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded-[12px] px-3.5 py-2.5 leading-relaxed">
+          This slot is currently full. You will be queued on the waitlist and automatically confirmed if someone cancels (waitlist-promoted bookings are exempt from penalties).
+        </p>
+      } @else if (amenity()?.config; as cfg) {
+        <p class="mt-3 text-[12px] text-[#8A8881] leading-relaxed">
+          Free cancellation up to {{ cfg.penaltyHours }} hour(s) before start time. No-shows or late cancellations incur a {{ cfg.penaltyDays }}-day ({{ cfg.weekendPenaltyDays }}-day weekend) suspension.
+        </p>
+      }
+
+      <div class="flex gap-3 mt-6">
+        <button
+          type="button"
+          (click)="closeModal()"
+          [disabled]="submitting()"
+          class="flex-1 h-12 rounded-[12px] border border-[#DCD9D0] text-[14px] font-medium text-[#5C5B56] hover:bg-[#FAF9F6] transition-colors cursor-pointer">
+          Cancel
+        </button>
+        <button
+          type="button"
+          (click)="confirmBooking()"
+          [disabled]="submitting()"
+          class="flex-1 h-12 rounded-[12px] bg-[#2C2C2A] text-[#F1EFE8] text-[14px] font-medium hover:bg-[#3F3F3C] disabled:opacity-50 flex items-center justify-center gap-2 transition-colors cursor-pointer">
+          @if (submitting()) {
+            <span class="w-4 h-4 border-2 border-[#F1EFE8]/30 border-t-[#F1EFE8] rounded-full animate-spin"></span>
+          }
+          <span>{{ slot.isFull ? 'Join Waitlist' : 'Confirm' }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+}

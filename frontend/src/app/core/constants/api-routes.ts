@@ -6,10 +6,16 @@ export const API_ROUTES = {
   AUTH: {
     SIGNUP: `${base}/users/signup`,
     LOGIN: `${base}/users/login`,
+    ME: `${base}/users/me`,
   },
-  SOCIETY: {
-    AMENITIES: `${base}/amenities`,
-    BOOKINGS: `${base}/bookings`,
+  AMENITIES: {
+    BASE: `${base}/amenities`,
+    MY_BOOKINGS: `${base}/amenities/my-bookings`,
+    BOOKING: `${base}/amenities/booking`,
   },
-  // Add more as the housing society app grows
+  ADMIN: {
+    BOOKINGS: `${base}/admin/bookings`,
+    AMENITIES: `${base}/admin/amenities`,
+    USERS: `${base}/admin/users`,
+  },
 };

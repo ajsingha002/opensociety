@@ -3,11 +3,11 @@ import { LoginComponent } from './components/login/login';
 import { RegisterComponent } from './components/register/register';
 import { MainLayoutComponent } from './components/main-layout/main-layout';
 import { authGuard } from './services/auth.guard';
+import { adminGuard, superAdminGuard } from './services/admin.guard';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
   { path: 'register', component: RegisterComponent },
-  
   {
     path: '',
     component: MainLayoutComponent,
@@ -15,11 +15,54 @@ export const routes: Routes = [
     children: [
       {
         path: 'amenities',
-        loadChildren: () => import('./amenities/amenities-module').then(m => m.AmenitiesModule)
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('./amenities/amenity-list/amenity-list').then((m) => m.AmenityListComponent),
+          },
+          {
+            path: 'book/:id',
+            loadComponent: () =>
+              import('./amenities/booking-form/booking-form').then((m) => m.BookingFormComponent),
+          },
+          {
+            path: 'my-bookings',
+            loadComponent: () =>
+              import('./amenities/my-bookings/my-bookings').then((m) => m.MyBookingsComponent),
+          },
+        ],
       },
-      { path: '', redirectTo: 'amenities', pathMatch: 'full' }
-    ]
+      {
+        path: 'admin',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./admin/admin-shell/admin-shell').then((m) => m.AdminShellComponent),
+        children: [
+          {
+            path: 'bookings',
+            loadComponent: () =>
+              import('./admin/admin-bookings/admin-bookings').then((m) => m.AdminBookingsComponent),
+          },
+          {
+            path: 'amenities',
+            canActivate: [superAdminGuard],
+            loadComponent: () =>
+              import('./admin/admin-amenities/admin-amenities').then(
+                (m) => m.AdminAmenitiesComponent,
+              ),
+          },
+          {
+            path: 'users',
+            canActivate: [superAdminGuard],
+            loadComponent: () =>
+              import('./admin/admin-users/admin-users').then((m) => m.AdminUsersComponent),
+          },
+          { path: '', redirectTo: 'bookings', pathMatch: 'full' },
+        ],
+      },
+      { path: '', redirectTo: 'amenities', pathMatch: 'full' },
+    ],
   },
-
-  { path: '**', redirectTo: 'login' }
+  { path: '**', redirectTo: 'login' },
 ];

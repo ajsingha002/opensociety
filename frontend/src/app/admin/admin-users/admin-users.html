@@ -1,0 +1,98 @@
+<div class="space-y-4">
+  <!-- Filter Card -->
+  <div class="bg-white border border-[#E7E5DF] rounded-[20px] p-4 space-y-3">
+    <input
+      type="search"
+      aria-label="Search residents"
+      placeholder="Search by name, username, email, or flat (e.g. A-402)"
+      [ngModel]="searchTerm()"
+      (ngModelChange)="onSearch($event)"
+      class="w-full h-11 px-3.5 rounded-[12px] border border-[#DCD9D0] bg-[#FAF9F6] text-[14px] text-[#1F1F1D] outline-none focus:bg-white focus:border-[#2C2C2A]" />
+
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      @for (f of roleFilters; track f.value) {
+        <button
+          type="button"
+          (click)="setRoleFilter(f.value)"
+          [class.bg-[#2C2C2A]]="roleFilter() === f.value"
+          [class.text-[#F1EFE8]]="roleFilter() === f.value"
+          [class.bg-[#F3F1EC]]="roleFilter() !== f.value"
+          [class.text-[#5C5B56]]="roleFilter() !== f.value"
+          class="shrink-0 h-8 px-3.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer">
+          {{ f.label }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div role="alert" class="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-[13px] text-rose-700 font-medium">
+      {{ errorMessage() }}
+    </div>
+  }
+  @if (successMessage()) {
+    <div role="status" class="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-[13px] text-emerald-800 font-medium">
+      {{ successMessage() }}
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="space-y-3">
+      @for (i of [1, 2, 3]; track i) {
+        <div class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 animate-pulse h-24"></div>
+      }
+    </div>
+  } @else if (users().length === 0) {
+    <div class="bg-white border border-[#E7E5DF] rounded-[20px] py-12 px-6 text-center">
+      <p class="text-[15px] font-medium text-[#1F1F1D]">No residents found</p>
+    </div>
+  } @else {
+    <div class="space-y-3">
+      @for (u of users(); track u.id) {
+        <article class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="text-[15px] font-semibold text-[#1F1F1D]">
+                {{ u.firstName }} {{ u.lastName }}
+              </p>
+              <span class="px-2 py-0.5 rounded-md bg-[#F3F1EC] text-[11px] font-semibold text-[#5C5B56]">
+                Wing {{ u.wing }} · {{ u.flatNumber }}
+              </span>
+              @if (isBlocked(u)) {
+                <span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[11px] font-medium text-rose-700">
+                  Suspended until {{ u.blockedUntil | date: 'MMM d' }}
+                </span>
+              }
+            </div>
+            <p class="text-[12px] text-[#8A8881] truncate">
+              &#64;{{ u.username }} · {{ u.email }} · {{ u.phoneNumber }}
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            @if (isBlocked(u)) {
+              <button
+                type="button"
+                (click)="unblock(u)"
+                [disabled]="busyUserId() === u.id"
+                class="h-10 px-3 rounded-[10px] border border-emerald-300 bg-emerald-50 text-emerald-800 text-[12px] font-medium hover:bg-emerald-100 cursor-pointer">
+                Lift Suspension
+              </button>
+            }
+
+            <select
+              [attr.aria-label]="'Role for ' + u.firstName + ' ' + u.lastName"
+              [ngModel]="u.role"
+              (ngModelChange)="changeRole(u, $event)"
+              [disabled]="busyUserId() === u.id"
+              class="h-10 px-3 rounded-[10px] border border-[#DCD9D0] bg-white text-[13px] font-medium text-[#1F1F1D] outline-none focus:border-[#2C2C2A]">
+              <option value="RESIDENT">Resident</option>
+              <option value="BOOKING_ADMIN">Booking Admin</option>
+              <option value="SUPER_ADMIN">Super Admin</option>
+            </select>
+          </div>
+        </article>
+      }
+    </div>
+  }
+</div>

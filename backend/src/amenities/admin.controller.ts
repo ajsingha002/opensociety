@@ -1,35 +1,148 @@
-import { Controller, Post, Patch, Body, Param, Get } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import {
+  Controller,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Get,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { AmenitiesService } from './amenities.service';
+import { AdminService } from './admin.service';
+import {
+  AdminBookingsQueryDto,
+  AdminUsersQueryDto,
+  CreateAmenityBlockageDto,
+  CreateAmenityDto,
+  CreateAmenityQuotaDto,
+  UpdateAmenityConfigDto,
+  UpdateAmenityDto,
+  UpdateUserRoleDto,
+} from './dto/amenity.dto';
 
-@Controller('admin/amenities')
+interface AuthenticatedRequest {
+  user: { sub: string; role: UserRole };
+}
+
+@Controller('admin')
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class AdminController {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private amenitiesService: AmenitiesService,
+    private adminService: AdminService,
+  ) {}
 
-  @Get()
-  getAll() {
-    return this.prisma.amenity.findMany({ include: { config: true, quotas: true, blockages: true } });
+  // ---- Tier 1: Booking & No-Show Management (BOOKING_ADMIN + SUPER_ADMIN) ----
+
+  @Roles(UserRole.BOOKING_ADMIN, UserRole.SUPER_ADMIN)
+  @Get('bookings')
+  getBookings(@Query() query: AdminBookingsQueryDto) {
+    return this.amenitiesService.findAdminBookings(query);
   }
 
-  @Patch(':id/config')
-  updateConfig(@Param('id') id: string, @Body() data: any) {
-    return this.prisma.amenityConfig.upsert({
-      where: { amenityId: id },
-      update: data,
-      create: { ...data, amenityId: id }
+  @Roles(UserRole.BOOKING_ADMIN, UserRole.SUPER_ADMIN)
+  @Patch('bookings/:id/no-show')
+  markBookingAsNoShow(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.amenitiesService.markBookingAsNoShow(id, req.user.sub);
+  }
+
+  @Roles(UserRole.BOOKING_ADMIN, UserRole.SUPER_ADMIN)
+  @Delete('bookings/:id')
+  cancelBookingAsAdmin(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.amenitiesService.cancelBooking(id, req.user.sub, {
+      asAdmin: true,
     });
   }
 
-  @Post(':id/quota')
-  addQuota(@Param('id') id: string, @Body() data: { limit: number, period: string }) {
-    return this.prisma.amenityQuota.create({
-      data: { ...data, amenityId: id }
-    });
+  // ---- Tier 2: Super Admin Only — Full Amenity & Rule Management ----
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Get('amenities')
+  getAllAmenities() {
+    return this.adminService.getAllAmenities();
   }
 
-  @Post(':id/blockage')
-  addBlockage(@Param('id') id: string, @Body() data: any) {
-    return this.prisma.amenityBlockage.create({
-      data: { ...data, amenityId: id }
-    });
+  @Roles(UserRole.SUPER_ADMIN)
+  @Post('amenities')
+  createAmenity(@Body() dto: CreateAmenityDto) {
+    return this.adminService.createAmenity(dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Patch('amenities/:id')
+  updateAmenity(@Param('id') id: string, @Body() dto: UpdateAmenityDto) {
+    return this.adminService.updateAmenity(id, dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Delete('amenities/:id')
+  deleteAmenity(@Param('id') id: string, @Query('force') force?: string) {
+    return this.adminService.deleteAmenity(id, force === 'true');
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Patch('amenities/:id/config')
+  updateConfig(@Param('id') id: string, @Body() dto: UpdateAmenityConfigDto) {
+    return this.adminService.updateConfig(id, dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Post('amenities/:id/quota')
+  addQuota(@Param('id') id: string, @Body() dto: CreateAmenityQuotaDto) {
+    return this.adminService.addQuota(id, dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Delete('amenities/:id/quota/:quotaId')
+  removeQuota(@Param('id') id: string, @Param('quotaId') quotaId: string) {
+    return this.adminService.removeQuota(id, quotaId);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Post('amenities/:id/blockage')
+  addBlockage(@Param('id') id: string, @Body() dto: CreateAmenityBlockageDto) {
+    return this.adminService.addBlockage(id, dto);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Delete('amenities/:id/blockage/:blockageId')
+  removeBlockage(
+    @Param('id') id: string,
+    @Param('blockageId') blockageId: string,
+  ) {
+    return this.adminService.removeBlockage(id, blockageId);
+  }
+
+  // ---- Tier 2: Super Admin Only — User Role & Suspension Management ----
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Get('users')
+  listUsers(@Query() query: AdminUsersQueryDto) {
+    return this.adminService.listUsers(query);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Patch('users/:id/role')
+  updateUserRole(@Param('id') id: string, @Body() dto: UpdateUserRoleDto) {
+    return this.adminService.updateUserRole(id, dto.role);
+  }
+
+  @Roles(UserRole.SUPER_ADMIN)
+  @Patch('users/:id/unblock')
+  unblockUser(@Param('id') id: string) {
+    return this.adminService.unblockUser(id);
   }
 }
