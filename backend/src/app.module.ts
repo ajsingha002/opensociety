@@ -1,18 +1,19 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { PrismaModule } from './prisma/prisma.module.js'; // Import the new module
-import { UsersModule } from './users/users.module.js';
+import { PrismaModule } from './prisma/prisma.module';
+import { UsersModule } from './users/users.module';
 import { AmenitiesModule } from './amenities/amenities.module';
-import { AuthModule } from './auth/auth.module.js';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    PrismaModule,
     AuthModule,
-    PrismaModule, // Add it here
-    UsersModule, AmenitiesModule,
+    UsersModule,
+    AmenitiesModule,
   ],
   controllers: [],
-  providers: [], // Keep this empty if there are no app-wide services
+  providers: [],
 })
 export class AppModule {}

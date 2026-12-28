@@ -1,106 +1,231 @@
-<div class="min-h-screen bg-gray-50 px-4 py-10 font-[DM_Sans]">
-  <div class="max-w-4xl mx-auto">
+<div class="px-4 sm:px-6 py-6 sm:py-9">
+  <div class="max-w-4xl mx-auto space-y-5">
 
-    <div class="flex items-center justify-between mb-6">
+    <!-- Header -->
+    <div class="flex items-center justify-between gap-3">
       <div>
-        <h1 class="font-['DM_Serif_Display'] text-[28px] font-normal text-gray-900 tracking-[-0.3px]">My Bookings</h1>
-        <p class="text-sm text-gray-500 font-light mt-1">Manage your facility reservations</p>
+        <h1 class="font-serif-display text-[28px] sm:text-[32px] leading-tight text-[#1F1F1D] tracking-[-0.3px]">
+          My Bookings
+        </h1>
+        <p class="text-[14px] text-[#5C5B56] mt-1">Track upcoming slots and reservation history</p>
       </div>
-      <button (click)="loadBookings()" class="h-9 px-4 rounded-[8px] border border-gray-200 text-[13px] text-gray-600 font-medium flex items-center gap-2
-               hover:bg-white hover:border-gray-300 transition-all">
-        <svg width="13" height="13" fill="none" viewBox="0 0 24 24">
-          <path d="M4 4v5h5M20 20v-5h-5M4.93 14.93A10 10 0 1 0 6.1 6.1" stroke="currentColor" stroke-width="1.8"
-            stroke-linecap="round" stroke-linejoin="round" />
+      <button
+        type="button"
+        (click)="loadBookings()"
+        class="h-10 px-3.5 rounded-[10px] border border-[#DCD9D0] bg-white text-[13px] text-[#5C5B56] font-medium flex items-center gap-2 hover:border-[#2C2C2A] hover:text-[#1F1F1D] transition-colors cursor-pointer shrink-0">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M4.93 14.93A10 10 0 106.1 6.1" />
         </svg>
-        Refresh
+        <span class="hidden sm:inline">Refresh</span>
       </button>
     </div>
 
-    <div class="flex gap-8 border-b border-gray-200 mb-8">
-      <button (click)="setTab('upcoming')" [class.border-gray-900]="currentTab === 'upcoming'"
-        [class.text-gray-900]="currentTab === 'upcoming'"
-        class="pb-4 text-[14px] font-medium border-b-2 border-transparent text-gray-400 transition-all">
-        Upcoming
-      </button>
-      <button (click)="setTab('past')" [class.border-gray-900]="currentTab === 'past'"
-        [class.text-gray-900]="currentTab === 'past'"
-        class="pb-4 text-[14px] font-medium border-b-2 border-transparent text-gray-400 transition-all">
-        Past & Cancelled
-      </button>
-    </div>
-
-    <div *ngIf="isLoading" class="space-y-3">
-      <div *ngFor="let i of [1,2,3]"
-        class="bg-white border border-gray-200/60 rounded-[16px] p-5 animate-pulse flex gap-4">
-        <div class="w-12 h-12 rounded-[10px] bg-gray-100 shrink-0"></div>
-        <div class="flex-1 space-y-2 py-1">
-          <div class="h-4 bg-gray-100 rounded w-1/3"></div>
-          <div class="h-3 bg-gray-100 rounded w-1/2"></div>
-        </div>
-        <div class="w-20 h-6 bg-gray-100 rounded-full self-center"></div>
+    <!-- Feedback Banners -->
+    @if (feedbackError()) {
+      <div role="alert" class="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-[13px] text-rose-700 font-medium">
+        {{ feedbackError() }}
       </div>
+    }
+    @if (feedbackSuccess()) {
+      <div role="status" class="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-[13px] text-emerald-800 font-medium">
+        {{ feedbackSuccess() }}
+      </div>
+    }
+
+    <!-- Segmented Tabs -->
+    <div role="tablist" class="grid grid-cols-2 p-1 rounded-[14px] bg-[#EFECE5] max-w-md">
+      <button
+        role="tab"
+        type="button"
+        [attr.aria-selected]="currentTab() === 'upcoming'"
+        (click)="setTab('upcoming')"
+        [class.bg-white]="currentTab() === 'upcoming'"
+        [class.text-[#1F1F1D]]="currentTab() === 'upcoming'"
+        [class.shadow-xs]="currentTab() === 'upcoming'"
+        [class.text-[#5C5B56]]="currentTab() !== 'upcoming'"
+        class="h-10 rounded-[10px] text-[13px] font-medium flex items-center justify-center gap-2 transition-all cursor-pointer">
+        <span>Upcoming</span>
+        <span class="px-1.5 py-0.5 rounded-full text-[11px] bg-[#F3F1EC] text-[#5C5B56]">
+          {{ upcomingBookings().length }}
+        </span>
+      </button>
+
+      <button
+        role="tab"
+        type="button"
+        [attr.aria-selected]="currentTab() === 'history'"
+        (click)="setTab('history')"
+        [class.bg-white]="currentTab() === 'history'"
+        [class.text-[#1F1F1D]]="currentTab() === 'history'"
+        [class.shadow-xs]="currentTab() === 'history'"
+        [class.text-[#5C5B56]]="currentTab() !== 'history'"
+        class="h-10 rounded-[10px] text-[13px] font-medium flex items-center justify-center gap-2 transition-all cursor-pointer">
+        <span>History</span>
+        <span class="px-1.5 py-0.5 rounded-full text-[11px] bg-[#F3F1EC] text-[#5C5B56]">
+          {{ historyBookings().length }}
+        </span>
+      </button>
     </div>
 
-    <div *ngIf="!isLoading">
-
-      <ng-container
-        *ngTemplateOutlet="bookingList; context: { items: currentTab === 'upcoming' ? upcomingBookings : pastBookings }"></ng-container>
-
-      <ng-template #bookingList let-items="items">
-        <div *ngIf="items.length > 0" class="space-y-3">
-          <div *ngFor="let b of items; trackBy: trackByBookingId"
-            class="bg-white border border-gray-200/60 rounded-[16px] p-5 flex items-center gap-4 hover:border-gray-300 transition-all">
-
-            <div
-              class="w-12 h-12 rounded-[10px] bg-gray-50 border border-gray-100 flex flex-col items-center justify-center shrink-0">
-              <span class="text-[10px] font-medium text-gray-400 uppercase tracking-wider leading-none">
-                {{ b.startTime | date:'MMM' }}
-              </span>
-              <span class="text-[18px] font-medium text-gray-900 leading-tight">
-                {{ b.startTime | date:'d' }}
-              </span>
+    <!-- Loading -->
+    @if (isLoading()) {
+      <div class="space-y-3">
+        @for (i of [1, 2, 3]; track i) {
+          <div class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 animate-pulse flex gap-4">
+            <div class="w-13 h-13 rounded-[12px] bg-[#F3F1EC] shrink-0"></div>
+            <div class="flex-1 space-y-2 py-1">
+              <div class="h-4 bg-[#F3F1EC] rounded w-1/3"></div>
+              <div class="h-3.5 bg-[#F3F1EC] rounded w-1/2"></div>
             </div>
-
-            <div class="flex-1 min-w-0">
-              <p class="text-[14px] font-medium text-gray-900 truncate">{{ b.amenity?.name }}</p>
-              <p class="text-[13px] text-gray-400 mt-0.5">
-                {{ b.startTime | date:'shortTime' }} – {{ b.endTime | date:'shortTime' }}
-              </p>
-            </div>
-
-            <span class="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full" [ngClass]="{
-                'bg-green-50 text-green-700': b.status === 'CONFIRMED',
-                'bg-amber-50 text-amber-700': b.status === 'PENDING',
-                'bg-gray-100 text-gray-500':  b.status === 'CANCELLED'
-              }">
-              {{ b.status | titlecase }}
-            </span>
-
-            <button *ngIf="currentTab === 'upcoming'" (click)="cancel(b.id)" class="shrink-0 h-8 px-3 rounded-[8px] border border-gray-200 text-[12px] font-medium text-gray-500
-                     hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition-all">
-              Cancel
-            </button>
           </div>
+        }
+      </div>
+    } @else if (activeItems().length > 0) {
+      <div class="space-y-3">
+        @for (b of activeItems(); track b.id) {
+          <article class="bg-white border border-[#E7E5DF] rounded-[18px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:border-[#CFCBC1] transition-colors">
+            <div class="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
+              <div class="w-13 h-13 rounded-[13px] bg-[#FAF9F6] border border-[#EFECE5] flex flex-col items-center justify-center shrink-0">
+                <span class="text-[10px] font-semibold text-[#8A8881] uppercase tracking-wider leading-none">
+                  {{ b.startTime | date: 'MMM' }}
+                </span>
+                <span class="text-[19px] font-semibold text-[#1F1F1D] leading-tight mt-0.5">
+                  {{ b.startTime | date: 'd' }}
+                </span>
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-[15px] font-semibold text-[#1F1F1D] truncate">
+                    {{ b.amenity.name }}
+                  </h2>
+                  <span
+                    class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full"
+                    [class.bg-emerald-50]="b.status === 'CONFIRMED'"
+                    [class.text-emerald-700]="b.status === 'CONFIRMED'"
+                    [class.bg-amber-50]="b.status === 'PENDING'"
+                    [class.text-amber-700]="b.status === 'PENDING'"
+                    [class.bg-rose-50]="b.status === 'NO_SHOW'"
+                    [class.text-rose-700]="b.status === 'NO_SHOW'"
+                    [class.bg-[#F3F1EC]]="b.status === 'CANCELLED'"
+                    [class.text-[#5C5B56]]="b.status === 'CANCELLED'">
+                    {{ formatStatus(b.status) }}
+                  </span>
+                </div>
+
+                <p class="text-[13px] text-[#5C5B56] mt-1">
+                  {{ b.startTime | date: 'EEE, h:mm a' }} – {{ b.endTime | date: 'h:mm a' }}
+                </p>
+
+                @if (b.wasPromoted && b.status !== 'CANCELLED') {
+                  <p class="text-[11px] text-emerald-700 font-medium mt-1">
+                    Auto-confirmed from waitlist · Penalty exempt
+                  </p>
+                }
+
+                @if (b.status === 'NO_SHOW' && b.noShowMarkedAt) {
+                  <p class="text-[11px] text-rose-600 mt-1">
+                    Marked No-Show on {{ b.noShowMarkedAt | date: 'MMM d, h:mm a' }}
+                    @if (b.markedAsNoShowByUser; as admin) {
+                      by {{ admin.firstName }} {{ admin.lastName }}
+                    }
+                  </p>
+                }
+              </div>
+            </div>
+
+            @if (currentTab() === 'upcoming') {
+              <button
+                type="button"
+                (click)="openCancelModal(b)"
+                class="w-full sm:w-auto h-10 px-4 rounded-[10px] border border-[#DCD9D0] text-[13px] font-medium text-[#5C5B56] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer shrink-0">
+                Cancel Booking
+              </button>
+            }
+          </article>
+        }
+      </div>
+    } @else {
+      <div class="bg-white border border-[#E7E5DF] rounded-[22px] py-14 px-6 text-center">
+        <div class="w-13 h-13 rounded-full bg-[#F3F1EC] flex items-center justify-center mx-auto mb-3.5 text-[#8A8881]">
+          <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
         </div>
-
-        <div *ngIf="items.length === 0"
-          class="bg-white border border-gray-200/60 rounded-[20px] flex flex-col items-center justify-center py-16 text-center">
-          <div class="w-14 h-14 rounded-full bg-gray-100 flex items-center justify-center mb-4">
-            <svg width="22" height="22" fill="none" viewBox="0 0 24 24">
-              <path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                stroke="#B4B2A9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </div>
-          <p class="text-[15px] font-medium text-gray-600">No {{ currentTab }} bookings found</p>
-          <p class="text-[13px] text-gray-400 mt-1 mb-5" *ngIf="currentTab === 'upcoming'">Reserve a facility to get
-            started</p>
-          <a *ngIf="currentTab === 'upcoming'" routerLink="/amenities"
-            class="h-9 px-5 rounded-[8px] bg-[#2C2C2A] text-[#F1EFE8] text-[13px] font-medium flex items-center justify-center hover:bg-[#444441] transition-all">
+        <p class="text-[15px] font-medium text-[#1F1F1D]">
+          {{ currentTab() === 'upcoming' ? 'No upcoming bookings' : 'No past reservations yet' }}
+        </p>
+        @if (currentTab() === 'upcoming') {
+          <p class="text-[13px] text-[#8A8881] mt-1 mb-5">Reserve a facility to get started</p>
+          <a
+            routerLink="/amenities"
+            class="inline-flex h-11 px-5 items-center justify-center rounded-[12px] bg-[#2C2C2A] text-[#F1EFE8] text-[14px] font-medium hover:bg-[#3F3F3C] transition-colors">
             Browse Amenities
           </a>
-        </div>
-      </ng-template>
-
-    </div>
+        }
+      </div>
+    }
   </div>
 </div>
+
+<!-- Cancel Confirmation Sheet / Modal -->
+@if (bookingToCancel(); as b) {
+  <div
+    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] sm:p-4 animate-fade-in"
+    (click)="closeCancelModal()">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cancel-booking-title"
+      (click)="$event.stopPropagation()"
+      class="w-full sm:max-w-sm bg-white rounded-t-[24px] sm:rounded-[22px] p-6 pb-safe shadow-2xl animate-sheet-up">
+      <div class="w-10 h-1 rounded-full bg-[#E0DDD5] mx-auto mb-4 sm:hidden"></div>
+
+      <h3 id="cancel-booking-title" class="font-serif-display text-[22px] text-[#1F1F1D]">
+        Cancel Reservation?
+      </h3>
+
+      <div class="mt-3 p-3.5 rounded-[14px] bg-[#FAF9F6] border border-[#EFECE5] text-[13px] space-y-0.5">
+        <p class="font-semibold text-[#1F1F1D]">{{ b.amenity.name }}</p>
+        <p class="text-[#5C5B56]">
+          {{ b.startTime | date: 'EEE, MMM d · h:mm a' }} – {{ b.endTime | date: 'h:mm a' }}
+        </p>
+      </div>
+
+      @if (cancelPenaltyPreview().hasPenalty) {
+        <div class="mt-3 p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-[12px] text-rose-800 leading-relaxed">
+          <strong>Late cancellation notice:</strong> Cancelling now will suspend your booking privileges for
+          <strong>{{ cancelPenaltyPreview().days }} day(s)</strong>.
+        </div>
+      } @else if (cancelPenaltyPreview().waived) {
+        <div class="mt-3 p-3 rounded-[12px] bg-emerald-50 border border-emerald-200 text-[12px] text-emerald-800 leading-relaxed">
+          This slot was auto-confirmed from the waitlist — no cancellation penalty applies.
+        </div>
+      } @else {
+        <p class="mt-3 text-[13px] text-[#5C5B56]">
+          No penalty applies for cancelling this reservation now.
+        </p>
+      }
+
+      <div class="flex gap-3 mt-6">
+        <button
+          type="button"
+          (click)="closeCancelModal()"
+          [disabled]="isCancelling()"
+          class="flex-1 h-12 rounded-[12px] border border-[#DCD9D0] text-[14px] font-medium text-[#5C5B56] hover:bg-[#FAF9F6] transition-colors cursor-pointer">
+          Keep Slot
+        </button>
+        <button
+          type="button"
+          (click)="confirmCancel()"
+          [disabled]="isCancelling()"
+          class="flex-1 h-12 rounded-[12px] bg-rose-600 text-white text-[14px] font-medium hover:bg-rose-700 disabled:opacity-50 flex items-center justify-center gap-2 transition-colors cursor-pointer">
+          @if (isCancelling()) {
+            <span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+          }
+          <span>Confirm Cancel</span>
+        </button>
+      </div>
+    </div>
+  </div>
+}

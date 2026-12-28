@@ -1,4 +1,7 @@
 export const environment = {
-    production: false,
-    apiUrl: 'http://192.168.29.131:3000' // The base URL
-  };
+  production: false,
+  apiUrl:
+    typeof window !== 'undefined'
+      ? `http://${window.location.hostname}:3000`
+      : 'http://localhost:3000',
+};

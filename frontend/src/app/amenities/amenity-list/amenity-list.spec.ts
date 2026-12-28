@@ -1,22 +1,26 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { of } from 'rxjs';
+import { AmenityListComponent } from './amenity-list';
+import { AmenitiesService } from '../amenities.service';
 
-import { AmenityList } from './amenity-list';
-
-describe('AmenityList', () => {
-  let component: AmenityList;
-  let fixture: ComponentFixture<AmenityList>;
-
+describe('AmenityListComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AmenityList],
+      imports: [AmenityListComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        { provide: AmenitiesService, useValue: { getAmenities: () => of([]) } },
+      ],
     }).compileComponents();
-
-    fixture = TestBed.createComponent(AmenityList);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('should create and load amenities', () => {
+    const fixture = TestBed.createComponent(AmenityListComponent);
+    fixture.detectChanges();
+    expect(fixture.componentInstance).toBeTruthy();
+    expect(fixture.componentInstance.isLoading()).toBe(false);
   });
 });

@@ -1,46 +1,143 @@
-<!-- amenities-list.html -->
-<div class="min-h-screen bg-gray-50 px-4 py-10 font-[DM_Sans]">
-  <div class="max-w-5xl mx-auto">
+<div class="px-4 sm:px-6 py-6 sm:py-9">
+  <div class="max-w-5xl mx-auto space-y-6">
 
-    <!-- Header -->
-    <div class="mb-8">
-      <h1 class="font-['DM_Serif_Display'] text-[28px] font-normal text-gray-900 tracking-[-0.3px]">Amenities</h1>
-      <p class="text-sm text-gray-500 font-light mt-1">Book facilities available in your society</p>
+    <!-- Page Header -->
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div>
+        <h1 class="font-serif-display text-[28px] sm:text-[32px] leading-tight text-[#1F1F1D] tracking-[-0.3px]">
+          Amenities
+        </h1>
+        <p class="text-[14px] text-[#5C5B56] mt-1">
+          Reserve shared facilities across Eastern Groves
+        </p>
+      </div>
+      @if (authService.currentUser(); as user) {
+        <div class="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-full bg-white border border-[#E7E5DF] text-[12px] text-[#5C5B56]">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span>Wing {{ user.wing }} · Flat {{ user.flatNumber }}</span>
+        </div>
+      }
     </div>
 
-    <!-- Loaded -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
-         *ngIf="amenities$ | async as amenitiesList; else loading">
-      <div *ngFor="let a of amenitiesList"
-           class="bg-white border border-gray-200/60 rounded-[16px] p-5 flex flex-col gap-3 hover:border-gray-300 hover:shadow-sm transition-all">
-        <div class="w-9 h-9 rounded-[10px] bg-gray-100 flex items-center justify-center">
-          <svg width="16" height="16" fill="none" viewBox="0 0 24 24">
-            <path d="M3 9.5L12 4l9 5.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" stroke="#888780" stroke-width="1.5" stroke-linejoin="round"/>
+    <!-- Active Suspension Banner -->
+    @if (authService.activeBlockUntil(); as blockedDate) {
+      <div role="alert" class="p-4 rounded-[16px] bg-rose-50 border border-rose-200 flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" />
+            <path stroke-linecap="round" d="M12 8v5m0 3.5h.01" />
           </svg>
         </div>
-        <div class="flex-1">
-          <h2 class="text-[15px] font-medium text-gray-900 mb-1">{{ a.name }}</h2>
-          <p class="text-[13px] text-gray-500 font-light leading-relaxed">{{ a.description }}</p>
+        <div class="text-[13px] text-rose-900">
+          <p class="font-semibold">Booking privileges are temporarily suspended</p>
+          <p class="text-rose-700 mt-0.5">
+            You can resume creating new reservations after
+            <strong>{{ blockedDate | date: 'mediumDate' }}</strong>.
+          </p>
         </div>
-        <a [routerLink]="['/amenities/book', a.id]"
-           class="mt-1 w-full h-9 rounded-[8px] bg-[#2C2C2A] text-[#F1EFE8] text-[13px] font-medium flex items-center justify-center hover:bg-[#444441] transition-all">
-          View Slots
-        </a>
       </div>
-    </div>
+    }
 
-    <!-- Loading -->
-    <ng-template #loading>
+    <!-- Error State -->
+    @if (errorMessage()) {
+      <div role="alert" class="bg-white border border-rose-200 rounded-[18px] p-6 text-center space-y-3">
+        <p class="text-[14px] font-medium text-rose-700">{{ errorMessage() }}</p>
+        <button
+          type="button"
+          (click)="loadAmenities()"
+          class="h-10 px-5 rounded-[10px] bg-[#2C2C2A] text-[#F1EFE8] text-[13px] font-medium hover:bg-[#3F3F3C] transition-colors cursor-pointer">
+          Try Again
+        </button>
+      </div>
+    }
+
+    <!-- Loading Skeleton -->
+    @if (isLoading()) {
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div *ngFor="let i of [1,2,3]" class="bg-white border border-gray-200/60 rounded-[16px] p-5 animate-pulse">
-          <div class="w-9 h-9 rounded-[10px] bg-gray-100 mb-3"></div>
-          <div class="h-4 bg-gray-100 rounded w-2/3 mb-2"></div>
-          <div class="h-3 bg-gray-100 rounded w-full mb-1"></div>
-          <div class="h-3 bg-gray-100 rounded w-4/5 mb-4"></div>
-          <div class="h-9 bg-gray-100 rounded-[8px]"></div>
-        </div>
+        @for (item of [1, 2, 3]; track item) {
+          <div class="bg-white border border-[#E7E5DF] rounded-[20px] p-5 animate-pulse space-y-3.5">
+            <div class="flex items-center justify-between">
+              <div class="w-10 h-10 rounded-[12px] bg-[#F3F1EC]"></div>
+              <div class="h-5 w-20 rounded-full bg-[#F3F1EC]"></div>
+            </div>
+            <div class="h-5 w-2/3 rounded bg-[#F3F1EC]"></div>
+            <div class="h-3.5 w-full rounded bg-[#F3F1EC]"></div>
+            <div class="h-3.5 w-3/4 rounded bg-[#F3F1EC]"></div>
+            <div class="h-11 rounded-[12px] bg-[#F3F1EC] mt-2"></div>
+          </div>
+        }
       </div>
-    </ng-template>
+    } @else if (!errorMessage() && amenities().length === 0) {
+      <div class="bg-white border border-[#E7E5DF] rounded-[22px] p-10 text-center">
+        <p class="text-[15px] font-medium text-[#1F1F1D]">No amenities configured yet</p>
+        <p class="text-[13px] text-[#8A8881] mt-1">
+          Check back soon once society facilities are published.
+        </p>
+      </div>
+    } @else if (!errorMessage()) {
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        @for (a of amenities(); track a.id) {
+          <article class="bg-white border border-[#E7E5DF] rounded-[20px] p-5 flex flex-col gap-4 hover:border-[#CFCBC1] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all">
+            <div class="flex items-start justify-between gap-3">
+              <div class="w-11 h-11 rounded-[13px] bg-[#F3F1EC] text-[#2C2C2A] flex items-center justify-center shrink-0">
+                <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5L12 4l9 5.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 21V13h6v8" />
+                </svg>
+              </div>
+              <div class="flex flex-wrap justify-end gap-1.5">
+                @if (a.config) {
+                  <span class="px-2.5 py-1 rounded-full bg-[#FAF9F6] border border-[#E7E5DF] text-[11px] font-medium text-[#5C5B56]">
+                    {{ a.config.slotDuration }} min
+                  </span>
+                }
+                @if (a.capacity > 1) {
+                  <span class="px-2.5 py-1 rounded-full bg-[#FAF9F6] border border-[#E7E5DF] text-[11px] font-medium text-[#5C5B56]">
+                    Cap {{ a.capacity }}
+                  </span>
+                }
+              </div>
+            </div>
 
+            <div class="flex-1 space-y-1.5">
+              <h2 class="text-[17px] font-semibold text-[#1F1F1D] tracking-[-0.1px]">
+                {{ a.name }}
+              </h2>
+              @if (a.location) {
+                <p class="text-[12px] text-[#8A8881] flex items-center gap-1">
+                  <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-5.5-7-11a7 7 0 1114 0c0 5.5-7 11-7 11z" />
+                    <circle cx="12" cy="10" r="2.5" />
+                  </svg>
+                  <span>{{ a.location }}</span>
+                </p>
+              }
+              @if (a.description) {
+                <p class="text-[13px] text-[#5C5B56] leading-relaxed pt-0.5">
+                  {{ a.description }}
+                </p>
+              }
+            </div>
+
+            <div class="pt-3 border-t border-[#F2F0EA] space-y-3">
+              @if (a.config) {
+                <div class="flex items-center justify-between text-[12px] text-[#8A8881]">
+                  <span>{{ formatHours(a.config.operationalStart, a.config.operationalEnd) }}</span>
+                  <span>Opens {{ a.config.openWindowDays }}d prior</span>
+                </div>
+              }
+              <a
+                [routerLink]="['/amenities/book', a.id]"
+                class="w-full h-11 rounded-[12px] bg-[#2C2C2A] text-[#F1EFE8] text-[14px] font-medium flex items-center justify-center gap-1.5 hover:bg-[#3F3F3C] active:scale-[0.99] transition-all">
+                <span>View &amp; Book Slots</span>
+                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </a>
+            </div>
+          </article>
+        }
+      </div>
+    }
   </div>
 </div>

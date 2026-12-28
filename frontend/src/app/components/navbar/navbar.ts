@@ -1,26 +1,50 @@
-import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common'; // Required for *ngIf
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-navbar',
-  standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive],
+  imports: [DatePipe, RouterLink, RouterLinkActive],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './navbar.html',
+  host: {
+    '(document:keydown.escape)': 'closeProfile()',
+  },
 })
 export class NavbarComponent {
-  private authService = inject(AuthService);
-  
-  // State for mobile menu
-  isMenuOpen = false;
+  readonly authService = inject(AuthService);
 
-  toggleMenu(): void {
-    this.isMenuOpen = !this.isMenuOpen;
+  readonly isProfileOpen = signal(false);
+
+  readonly user = this.authService.currentUser;
+  readonly isAdmin = this.authService.isAdmin;
+  readonly isSuperAdmin = this.authService.isSuperAdmin;
+  readonly activeBlockUntil = this.authService.activeBlockUntil;
+
+  readonly initials = computed(() => {
+    const u = this.user();
+    if (!u) return 'R';
+    return `${u.firstName?.[0] ?? ''}${u.lastName?.[0] ?? ''}`.toUpperCase() || 'R';
+  });
+
+  readonly roleLabel = computed(() => {
+    const role = this.authService.userRole();
+    if (role === 'SUPER_ADMIN') return 'Super Admin';
+    if (role === 'BOOKING_ADMIN') return 'Booking Admin';
+    return 'Resident';
+  });
+
+  toggleProfile(): void {
+    this.isProfileOpen.update((v) => !v);
+  }
+
+  closeProfile(): void {
+    this.isProfileOpen.set(false);
   }
 
   onLogout(): void {
-    this.isMenuOpen = false; // Close menu on logout
+    this.closeProfile();
     this.authService.logout();
   }
 }

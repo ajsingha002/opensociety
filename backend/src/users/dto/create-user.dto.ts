@@ -7,7 +7,7 @@ import {
   IsDateString,
   Length,
   IsInt,
-  Min
+  Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 

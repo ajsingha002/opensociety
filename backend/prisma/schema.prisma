@@ -11,6 +11,12 @@ enum ResidenceStatus {
   TENANT
 }
 
+enum UserRole {
+  RESIDENT
+  BOOKING_ADMIN
+  SUPER_ADMIN
+}
+
 enum BookingStatus {
   CONFIRMED
   PENDING
@@ -18,7 +24,6 @@ enum BookingStatus {
   NO_SHOW
 }
 
-// Added the Wing Enum as requested
 enum Wing {
   A
   B
@@ -36,75 +41,85 @@ model AmenityUser {
   lastName        String
   dob             DateTime
   residenceStatus ResidenceStatus
-  wing            Wing            // Now using the Enum
-  flatNumber      Int             // Sticking with Int
+  wing            Wing
+  flatNumber      Int
   email           String          @unique
   phoneNumber     String          @unique
   password        String
-  isAdmin         Boolean
-  blockedUntil    DateTime?       
-  bookings        Booking[]
+  role            UserRole        @default(RESIDENT)
+  blockedUntil    DateTime?
+  bookings        Booking[]       @relation("UserBookings")
+  markedNoShows   Booking[]       @relation("NoShowMarkedBy")
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 }
 
 model Amenity {
-  id              String            @id @default(uuid())
-  name            String            @unique
-  description     String?
-  location        String?
-  capacity        Int               @default(1)
-  config          AmenityConfig?
-  quotas          AmenityQuota[]    
-  blockages       AmenityBlockage[] 
-  bookings        Booking[]
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  id          String            @id @default(uuid())
+  name        String            @unique
+  description String?
+  location    String?
+  capacity    Int               @default(1)
+  config      AmenityConfig?
+  quotas      AmenityQuota[]
+  blockages   AmenityBlockage[]
+  bookings    Booking[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
 }
 
 model AmenityConfig {
-  id                 String   @id @default(uuid())
-  amenityId          String   @unique
-  amenity            Amenity  @relation(fields: [amenityId], references: [id])
-  slotDuration       Int      @default(30)
-  openWindowDays     Int      @default(1)
-  openWindowTime     String   @default("19:00")
-  penaltyHours       Int      @default(1)
-  penaltyDays        Int      @default(2)
-  weekendPenaltyDays Int      @default(14)
+  id                 String  @id @default(uuid())
+  amenityId          String  @unique
+  amenity            Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  slotDuration       Int     @default(30)
+  operationalStart   String  @default("07:00")
+  operationalEnd     String  @default("21:00")
+  openWindowDays     Int     @default(1)
+  openWindowTime     String  @default("19:00")
+  penaltyHours       Int     @default(1)
+  penaltyDays        Int     @default(2)
+  weekendPenaltyDays Int     @default(14)
 }
 
 model AmenityQuota {
-  id          String   @id @default(uuid())
-  amenityId   String
-  amenity     Amenity  @relation(fields: [amenityId], references: [id])
-  limit       Int      @default(1)
-  period      String   @default("DAY")
+  id        String  @id @default(uuid())
+  amenityId String
+  amenity   Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  limit     Int     @default(1)
+  period    String  @default("DAY")
 }
 
 model AmenityBlockage {
   id           String    @id @default(uuid())
   amenityId    String
-  amenity      Amenity   @relation(fields: [amenityId], references: [id])
-  dayOfWeek    Int?      
-  specificDate DateTime? 
-  startTime    String    
-  endTime      String    
+  amenity      Amenity   @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  dayOfWeek    Int?
+  specificDate DateTime?
+  startTime    String
+  endTime      String
   reason       String?
 }
 
 model Booking {
-  id                String        @id @default(uuid())
-  startTime         DateTime
-  endTime           DateTime
-  userId            String
-  user              AmenityUser   @relation(fields: [userId], references: [id])
-  amenityId         String
-  amenity           Amenity       @relation(fields: [amenityId], references: [id])
-  status            BookingStatus @default(CONFIRMED)
-  markedAsNoShowBy  String?      // ID of the AmenityUser (Admin) who marked it
-  noShowMarkedAt    DateTime?    // Timestamp of the action
-  flatNumber        Int           
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  id                   String        @id @default(uuid())
+  startTime            DateTime
+  endTime              DateTime
+  userId               String
+  user                 AmenityUser   @relation("UserBookings", fields: [userId], references: [id], onDelete: Cascade)
+  amenityId            String
+  amenity              Amenity       @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  status               BookingStatus @default(CONFIRMED)
+  wasPromoted          Boolean       @default(false)
+  markedAsNoShowBy     String?
+  markedAsNoShowByUser AmenityUser?  @relation("NoShowMarkedBy", fields: [markedAsNoShowBy], references: [id], onDelete: SetNull)
+  noShowMarkedAt       DateTime?
+  wing                 Wing
+  flatNumber           Int
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@index([amenityId, status, startTime])
+  @@index([userId, startTime])
+  @@index([wing, flatNumber, amenityId, startTime])
 }

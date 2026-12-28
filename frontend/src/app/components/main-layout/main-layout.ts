@@ -1,16 +1,25 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { NavbarComponent } from '../navbar/navbar';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-main-layout',
-  standalone: true,
   imports: [RouterOutlet, NavbarComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-navbar></app-navbar>
-    <main>
-      <router-outlet></router-outlet>
-    </main>
-  `
+    <div class="min-h-dvh flex flex-col bg-[#FAF9F6]">
+      <app-navbar />
+      <main class="flex-1 bottom-nav-clearance">
+        <router-outlet />
+      </main>
+    </div>
+  `,
 })
-export class MainLayoutComponent {}
+export class MainLayoutComponent implements OnInit {
+  private readonly authService = inject(AuthService);
+
+  ngOnInit(): void {
+    this.authService.refreshProfile().subscribe();
+  }
+}

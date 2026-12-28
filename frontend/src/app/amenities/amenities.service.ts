@@ -1,38 +1,38 @@
-// src/app/amenities/amenities.service.ts
-import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { API_ROUTES } from '../core/constants/api-routes';
+import { Amenity, BookedSlotSummary, UserBooking } from '../core/models/society.models';
 
-@Injectable()
+@Injectable({
+  providedIn: 'root',
+})
 export class AmenitiesService {
-  private readonly API = `${environment.apiUrl}/amenities`;
+  private readonly http = inject(HttpClient);
+  private readonly api = API_ROUTES.AMENITIES.BASE;
 
-  constructor(private http: HttpClient) {}
-
-  getAmenities(): Observable<any[]> {
-    return this.http.get<any[]>(this.API);
+  getAmenities(): Observable<Amenity[]> {
+    return this.http.get<Amenity[]>(this.api);
   }
 
-  getAmenityById(id: string): Observable<any> {
-    return this.http.get<any>(`${this.API}/${id}`);
+  getAmenityById(id: string): Observable<Amenity> {
+    return this.http.get<Amenity>(`${this.api}/${id}`);
   }
 
-  getBookedSlots(amenityId: string, date: string): Observable<{ startTime: string; endTime: string }[]> {
-    return this.http.get<{ startTime: string; endTime: string }[]>(
-      `${this.API}/${amenityId}/booked-slots?date=${date}`
-    );
+  getBookedSlots(amenityId: string, date: string): Observable<BookedSlotSummary[]> {
+    const params = new HttpParams().set('date', date);
+    return this.http.get<BookedSlotSummary[]>(`${this.api}/${amenityId}/booked-slots`, { params });
   }
 
-  bookSlot(amenityId: string, startTime: string): Observable<any> {
-    return this.http.post(`${this.API}/${amenityId}/book`, { startTime });
+  bookSlot(amenityId: string, startTime: string): Observable<UserBooking> {
+    return this.http.post<UserBooking>(`${this.api}/${amenityId}/book`, { startTime });
   }
 
-  getMyBookings(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.API}/my-bookings`);
+  getMyBookings(): Observable<UserBooking[]> {
+    return this.http.get<UserBooking[]>(API_ROUTES.AMENITIES.MY_BOOKINGS);
   }
 
-  cancelBooking(id: string): Observable<any> {
-    return this.http.delete(`${this.API}/booking/${id}`);
+  cancelBooking(id: string): Observable<UserBooking> {
+    return this.http.delete<UserBooking>(`${API_ROUTES.AMENITIES.BOOKING}/${id}`);
   }
 }

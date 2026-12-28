@@ -2,20 +2,47 @@ import {
   Injectable,
   BadRequestException,
   ForbiddenException,
-  NotFoundException
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { BookingStatus } from '@prisma/client';
-import { startOfDay, endOfDay, startOfWeek, endOfWeek } from 'date-fns';
+import { BookingStatus, Prisma, Wing } from '@prisma/client';
+import {
+  addDaysToDateKey,
+  buildSocietyDateTime,
+  getSocietyDateKey,
+  getSocietyDayOfWeek,
+  getSocietyDayRange,
+  getSocietyMonthRange,
+  getSocietyTimeHHMM,
+  getSocietyTimezone,
+  getSocietyWeekRange,
+  hhmmToMinutes,
+} from '../common/time.utils';
+import { AdminBookingsQueryDto } from './dto/amenity.dto';
+
+export const NO_SHOW_MIN_MINUTES = 10;
+export const NO_SHOW_MAX_HOURS = 24;
+const MAX_DAILY_ACTIVE_REQUESTS = 4;
+
+export interface BookedSlotSummary {
+  startTime: string;
+  endTime: string;
+  bookedCount: number;
+  capacity: number;
+  isFull: boolean;
+  userBookingStatus: 'CONFIRMED' | 'PENDING' | null;
+}
+
+export type NoShowWindowState = 'TOO_EARLY' | 'ELIGIBLE' | 'EXPIRED';
 
 @Injectable()
 export class AmenitiesService {
-  constructor(private prisma: PrismaService) { }
+  constructor(private prisma: PrismaService) {}
 
   async findAll() {
     return this.prisma.amenity.findMany({
-      include: { config: true },
-      orderBy: { name: 'asc' }
+      include: { config: true, quotas: true, blockages: true },
+      orderBy: { name: 'asc' },
     });
   }
 
@@ -31,243 +58,749 @@ export class AmenitiesService {
   async findUserBookings(userId: string) {
     return this.prisma.booking.findMany({
       where: { userId },
-      include: { amenity: true },
-      orderBy: { startTime: 'desc' }
+      include: {
+        amenity: { include: { config: true } },
+        markedAsNoShowByUser: {
+          select: { id: true, firstName: true, lastName: true, username: true },
+        },
+      },
+      orderBy: { startTime: 'desc' },
     });
   }
 
-  /**
-   * REQ: Get all booked slots for a day 
-   * Used for UI button states (Graying out)
-   */
-  async getBookedSlots(amenityId: string, date: string) {
-    const targetDate = new Date(date);
-    return this.prisma.booking.findMany({
+  async getBookedSlots(
+    amenityId: string,
+    dateKey: string,
+    userId?: string,
+  ): Promise<BookedSlotSummary[]> {
+    const amenity = await this.prisma.amenity.findUnique({
+      where: { id: amenityId },
+      select: { id: true, capacity: true },
+    });
+    if (!amenity) throw new NotFoundException('Amenity not found');
+
+    const tz = getSocietyTimezone();
+    const { start, end } = getSocietyDayRange(dateKey, tz);
+
+    const bookings = await this.prisma.booking.findMany({
       where: {
         amenityId,
-        status: BookingStatus.CONFIRMED,
-        startTime: {
-          gte: startOfDay(targetDate),
-          lte: endOfDay(targetDate)
-        }
+        startTime: { gte: start, lte: end },
+        OR: [
+          { status: BookingStatus.CONFIRMED },
+          ...(userId ? [{ userId, status: BookingStatus.PENDING }] : []),
+        ],
       },
-      select: { startTime: true, endTime: true }
+      select: {
+        startTime: true,
+        endTime: true,
+        status: true,
+        userId: true,
+      },
     });
+
+    const slotMap = new Map<string, BookedSlotSummary>();
+    for (const b of bookings) {
+      const startIso = b.startTime.toISOString();
+      const endIso = b.endTime.toISOString();
+      const key = `${startIso}|${endIso}`;
+      const existing = slotMap.get(key) ?? {
+        startTime: startIso,
+        endTime: endIso,
+        bookedCount: 0,
+        capacity: amenity.capacity,
+        isFull: false,
+        userBookingStatus: null,
+      };
+
+      if (b.status === BookingStatus.CONFIRMED) {
+        existing.bookedCount += 1;
+      }
+      if (userId && b.userId === userId) {
+        if (b.status === BookingStatus.CONFIRMED) {
+          existing.userBookingStatus = 'CONFIRMED';
+        } else if (
+          b.status === BookingStatus.PENDING &&
+          existing.userBookingStatus !== 'CONFIRMED'
+        ) {
+          existing.userBookingStatus = 'PENDING';
+        }
+      }
+      existing.isFull = existing.bookedCount >= amenity.capacity;
+      slotMap.set(key, existing);
+    }
+
+    return Array.from(slotMap.values()).sort(
+      (a, b) =>
+        new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
+    );
   }
 
-  async createBooking(userId: string, amenityId: string, requestedStart: Date) {
-    const now = new Date();
+  private getQuotaDateRange(
+    period: string,
+    referenceDate: Date,
+    tz: string,
+  ): { start: Date; end: Date } {
+    if (period === 'WEEK') return getSocietyWeekRange(referenceDate, tz);
+    if (period === 'MONTH') return getSocietyMonthRange(referenceDate, tz);
+    const { start, end } = getSocietyDayRange(referenceDate, tz);
+    return { start, end };
+  }
 
-    // 1. GUARD RAIL: Prevent past bookings
-    if (requestedStart.getTime() < (now.getTime() - 60000)) {
+  private computePenaltyBlockedUntil(
+    now: Date,
+    slotStart: Date,
+    config: { penaltyDays: number; weekendPenaltyDays: number },
+    existingBlockedUntil: Date | null,
+    tz: string,
+  ): { blockedUntil: Date | null; penaltyDays: number } {
+    const dow = getSocietyDayOfWeek(slotStart, tz);
+    const isWeekend = dow === 0 || dow === 6;
+    const penaltyDays = isWeekend
+      ? config.weekendPenaltyDays
+      : config.penaltyDays;
+
+    if (penaltyDays <= 0) {
+      return { blockedUntil: existingBlockedUntil, penaltyDays: 0 };
+    }
+
+    const candidate = new Date(
+      now.getTime() + penaltyDays * 24 * 60 * 60 * 1000,
+    );
+    const blockedUntil =
+      existingBlockedUntil && existingBlockedUntil > candidate
+        ? existingBlockedUntil
+        : candidate;
+
+    return { blockedUntil, penaltyDays };
+  }
+
+  private async acquireSlotLock(
+    tx: Prisma.TransactionClient,
+    amenityId: string,
+    dateKey: string,
+  ): Promise<void> {
+    if (typeof tx.$executeRaw === 'function') {
+      const lockKey = `${amenityId}:${dateKey}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    }
+  }
+
+  async createBooking(
+    userId: string,
+    amenityId: string,
+    requestedStart: Date,
+    now = new Date(),
+  ) {
+    if (Number.isNaN(requestedStart.getTime())) {
+      throw new BadRequestException('Invalid booking start time.');
+    }
+
+    if (requestedStart.getTime() < now.getTime() - 60_000) {
       throw new BadRequestException('Cannot book a slot in the past.');
     }
 
-    const user = await this.prisma.amenityUser.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
+    const tz = getSocietyTimezone();
+    const {
+      start: dayStart,
+      end: dayEnd,
+      dateKey,
+    } = getSocietyDayRange(requestedStart, tz);
 
-    const amenity = await this.prisma.amenity.findUnique({
-      where: { id: amenityId },
-      include: { config: true, blockages: true, quotas: true },
+    return this.prisma.$transaction(async (tx) => {
+      await this.acquireSlotLock(tx, amenityId, dateKey);
+
+      const user = await tx.amenityUser.findUnique({ where: { id: userId } });
+      if (!user) throw new NotFoundException('User not found');
+
+      if (user.blockedUntil && user.blockedUntil > now) {
+        throw new ForbiddenException(
+          `Booking privileges suspended until ${user.blockedUntil.toDateString()}.`,
+        );
+      }
+
+      const amenity = await tx.amenity.findUnique({
+        where: { id: amenityId },
+        include: { config: true, blockages: true, quotas: true },
+      });
+
+      if (!amenity || !amenity.config) {
+        throw new BadRequestException('Amenity or configuration missing.');
+      }
+
+      const { config, quotas, blockages } = amenity;
+      const requestedEnd = new Date(
+        requestedStart.getTime() + config.slotDuration * 60_000,
+      );
+
+      // Operational hours check in society timezone
+      const reqStartMin = hhmmToMinutes(getSocietyTimeHHMM(requestedStart, tz));
+      const rawEndMin = hhmmToMinutes(getSocietyTimeHHMM(requestedEnd, tz));
+      const reqEndMin = rawEndMin === 0 && reqStartMin > 0 ? 1440 : rawEndMin;
+      const opStartMin = hhmmToMinutes(config.operationalStart);
+      const rawOpEndMin = hhmmToMinutes(config.operationalEnd);
+      const opEndMin = rawOpEndMin === 0 && opStartMin > 0 ? 1440 : rawOpEndMin;
+
+      if (reqStartMin < opStartMin || reqEndMin > opEndMin) {
+        throw new BadRequestException(
+          `Slot is outside operational hours (${config.operationalStart}–${config.operationalEnd}).`,
+        );
+      }
+
+      // Advance booking window validation in society timezone
+      const windowDateKey = addDaysToDateKey(dateKey, -config.openWindowDays);
+      const windowOpen = buildSocietyDateTime(
+        windowDateKey,
+        config.openWindowTime,
+        tz,
+      );
+      if (now < windowOpen) {
+        throw new BadRequestException(
+          `Booking window opens ${config.openWindowDays} day(s) prior at ${config.openWindowTime}.`,
+        );
+      }
+
+      // Maintenance blockage check (supports daily, weekly dayOfWeek, specificDate, and full interval overlap)
+      const reqDayOfWeek = getSocietyDayOfWeek(requestedStart, tz);
+      const matchingBlockage = blockages.find((b) => {
+        const isDaily = b.dayOfWeek === null && b.specificDate === null;
+        const isDayMatch = b.dayOfWeek !== null && b.dayOfWeek === reqDayOfWeek;
+        const isDateMatch =
+          b.specificDate !== null &&
+          getSocietyDateKey(b.specificDate, tz) === dateKey;
+
+        if (!(isDaily || isDayMatch || isDateMatch)) {
+          return false;
+        }
+        const blockStartMin = hhmmToMinutes(b.startTime);
+        const rawBlockEndMin = hhmmToMinutes(b.endTime);
+        const blockEndMin =
+          rawBlockEndMin === 0 && blockStartMin > 0 ? 1440 : rawBlockEndMin;
+        return reqStartMin < blockEndMin && reqEndMin > blockStartMin;
+      });
+      if (matchingBlockage) {
+        throw new BadRequestException(
+          matchingBlockage.reason
+            ? `Slot blocked for maintenance: ${matchingBlockage.reason}.`
+            : 'Slot blocked for maintenance.',
+        );
+      }
+
+      // Self-collision check
+      const existingSelfCollision = await tx.booking.findFirst({
+        where: {
+          userId,
+          amenityId,
+          status: { in: [BookingStatus.CONFIRMED, BookingStatus.PENDING] },
+          AND: [
+            { startTime: { lt: requestedEnd } },
+            { endTime: { gt: requestedStart } },
+          ],
+        },
+      });
+      if (existingSelfCollision) {
+        throw new BadRequestException(
+          'You already have an active request for this slot.',
+        );
+      }
+
+      // If user already has a CONFIRMED booking for this amenity on this day, block further requests
+      const hasConfirmedToday = await tx.booking.findFirst({
+        where: {
+          userId,
+          amenityId,
+          status: BookingStatus.CONFIRMED,
+          startTime: { gte: dayStart, lte: dayEnd },
+        },
+      });
+      if (hasConfirmedToday) {
+        throw new BadRequestException(
+          'You already have a confirmed booking for this day.',
+        );
+      }
+
+      // Limit to 4 total active requests per amenity per day
+      const dailyRequestCount = await tx.booking.count({
+        where: {
+          userId,
+          amenityId,
+          status: { in: [BookingStatus.CONFIRMED, BookingStatus.PENDING] },
+          startTime: { gte: dayStart, lte: dayEnd },
+        },
+      });
+      if (dailyRequestCount >= MAX_DAILY_ACTIVE_REQUESTS) {
+        throw new BadRequestException(
+          `Daily limit reached (Max ${MAX_DAILY_ACTIVE_REQUESTS} active requests).`,
+        );
+      }
+
+      // Wing + Flat-scoped quota enforcement
+      for (const quota of quotas) {
+        const { start: rangeStart, end: rangeEnd } = this.getQuotaDateRange(
+          quota.period,
+          requestedStart,
+          tz,
+        );
+        const count = await tx.booking.count({
+          where: {
+            wing: user.wing,
+            flatNumber: user.flatNumber,
+            amenityId,
+            status: BookingStatus.CONFIRMED,
+            startTime: { gte: rangeStart, lte: rangeEnd },
+          },
+        });
+        if (count >= quota.limit) {
+          throw new BadRequestException(
+            `Flat quota exceeded (${quota.limit} per ${quota.period} for Wing ${user.wing}-${user.flatNumber}).`,
+          );
+        }
+      }
+
+      // Capacity-aware collision check
+      const confirmedOverlapCount = await tx.booking.count({
+        where: {
+          amenityId,
+          status: BookingStatus.CONFIRMED,
+          AND: [
+            { startTime: { lt: requestedEnd } },
+            { endTime: { gt: requestedStart } },
+          ],
+        },
+      });
+
+      const status =
+        confirmedOverlapCount >= amenity.capacity
+          ? BookingStatus.PENDING
+          : BookingStatus.CONFIRMED;
+
+      const newBooking = await tx.booking.create({
+        data: {
+          userId,
+          amenityId,
+          startTime: requestedStart,
+          endTime: requestedEnd,
+          wing: user.wing,
+          flatNumber: user.flatNumber,
+          status,
+          wasPromoted: false,
+        },
+      });
+
+      // Cleanup other PENDING requests for this user+amenity+day if newly CONFIRMED
+      if (newBooking.status === BookingStatus.CONFIRMED) {
+        await tx.booking.deleteMany({
+          where: {
+            userId,
+            amenityId,
+            status: BookingStatus.PENDING,
+            id: { not: newBooking.id },
+            startTime: { gte: dayStart, lte: dayEnd },
+          },
+        });
+      }
+
+      return newBooking;
     });
+  }
 
-    if (!amenity || !amenity.config) throw new BadRequestException('Amenity or config missing');
+  private async isWaitlistCandidateEligible(
+    tx: Prisma.TransactionClient,
+    candidate: {
+      userId: string;
+      wing: Wing;
+      flatNumber: number;
+      amenityId: string;
+      startTime: Date;
+      user: { blockedUntil: Date | null };
+    },
+    quotas: { limit: number; period: string }[],
+    dayStart: Date,
+    dayEnd: Date,
+    now: Date,
+    tz: string,
+  ): Promise<boolean> {
+    if (candidate.user.blockedUntil && candidate.user.blockedUntil > now) {
+      return false;
+    }
 
-    const { config, quotas, blockages } = amenity;
-    const requestedEnd = new Date(requestedStart.getTime() + config.slotDuration * 60000);
-
-    // 2. REQ: User shouldn't have multiple requests for the same exact slot
-    const existingSelfCollision = await this.prisma.booking.findFirst({
+    const alreadyConfirmedToday = await tx.booking.findFirst({
       where: {
-        userId,
-        amenityId,
-        status: { in: [BookingStatus.CONFIRMED, BookingStatus.PENDING] },
-        AND: [
-          { startTime: { lt: requestedEnd } },
-          { endTime: { gt: requestedStart } },
-        ],
+        userId: candidate.userId,
+        amenityId: candidate.amenityId,
+        status: BookingStatus.CONFIRMED,
+        startTime: { gte: dayStart, lte: dayEnd },
       },
     });
-    if (existingSelfCollision) throw new BadRequestException('You already have an active request for this slot.');
-
-    // 3. NEW REQ: If user has a CONFIRMED booking for the day, they cannot request more (even PENDING)
-    const hasConfirmedToday = await this.prisma.booking.findFirst({
-      where: {
-        userId,
-        amenityId,
-        status: BookingStatus.CONFIRMED,
-        startTime: {
-          gte: startOfDay(requestedStart),
-          lte: endOfDay(requestedStart)
-        }
-      }
-    });
-    if (hasConfirmedToday) {
-      throw new BadRequestException('You already have a confirmed booking for this day.');
-    }
-
-    // 4. REQ: Limit to 4 total active requests (Confirmed/Pending) per day
-    const dailyRequestCount = await this.prisma.booking.count({
-      where: {
-        userId,
-        amenityId,
-        status: { in: [BookingStatus.CONFIRMED, BookingStatus.PENDING] },
-        startTime: {
-          gte: startOfDay(requestedStart),
-          lte: endOfDay(requestedStart)
-        }
-      }
-    });
-    if (dailyRequestCount >= 4) {
-      throw new BadRequestException('Daily limit reached (Max 4 active requests).');
-    }
-
-    // Penalty check
-    if (user.blockedUntil && user.blockedUntil > now) {
-      throw new ForbiddenException(`Privileges suspended until ${user.blockedUntil.toDateString()}`);
-    }
-
-    // Window validation
-    const windowOpen = new Date(requestedStart);
-    windowOpen.setDate(windowOpen.getDate() - config.openWindowDays);
-    const [h, m] = config.openWindowTime.split(':').map(Number);
-    windowOpen.setHours(h, m, 0, 0);
-    if (now < windowOpen) throw new BadRequestException(`Booking window opens ${config.openWindowDays} days prior.`);
-
-    // Maintenance blockage check
-    const isBlocked = blockages.some((b) => {
-      const isDayMatch = b.dayOfWeek === requestedStart.getDay();
-      const isDateMatch = b.specificDate?.toDateString() === requestedStart.toDateString();
-      if (isDayMatch || isDateMatch) {
-        const reqTime = requestedStart.toTimeString().slice(0, 5);
-        return reqTime >= b.startTime && reqTime < b.endTime;
-      }
+    if (alreadyConfirmedToday) {
       return false;
-    });
-    if (isBlocked) throw new BadRequestException('Slot blocked for maintenance.');
+    }
 
-    // Quota Enforcement (Flat-based)
     for (const quota of quotas) {
-      const rangeStart = quota.period === 'WEEK' ? startOfWeek(requestedStart) : startOfDay(requestedStart);
-      const rangeEnd = quota.period === 'WEEK' ? endOfWeek(requestedStart) : endOfDay(requestedStart);
-      const count = await this.prisma.booking.count({
+      const { start: rangeStart, end: rangeEnd } = this.getQuotaDateRange(
+        quota.period,
+        candidate.startTime,
+        tz,
+      );
+      const count = await tx.booking.count({
         where: {
-          flatNumber: user.flatNumber,
-          amenityId,
+          wing: candidate.wing,
+          flatNumber: candidate.flatNumber,
+          amenityId: candidate.amenityId,
           status: BookingStatus.CONFIRMED,
           startTime: { gte: rangeStart, lte: rangeEnd },
         },
       });
-      if (count >= quota.limit) throw new BadRequestException(`Quota exceeded (${quota.limit} per ${quota.period})`);
-    }
-
-    // Collision check to set status
-    const confirmedCollision = await this.prisma.booking.findFirst({
-      where: {
-        amenityId,
-        status: BookingStatus.CONFIRMED,
-        AND: [
-          { startTime: { lt: requestedEnd } },
-          { endTime: { gt: requestedStart } },
-        ],
-      },
-    });
-
-    const newBooking = await this.prisma.booking.create({
-      data: {
-        userId,
-        amenityId,
-        startTime: requestedStart,
-        endTime: requestedEnd,
-        flatNumber: user.flatNumber,
-        status: confirmedCollision ? BookingStatus.PENDING : BookingStatus.CONFIRMED,
-      },
-    });
-
-    // Cleanup other PENDINGs for this day if the new one is CONFIRMED
-    if (newBooking.status === BookingStatus.CONFIRMED) {
-      await this.prisma.booking.deleteMany({
-        where: {
-          userId,
-          amenityId,
-          status: BookingStatus.PENDING,
-          id: { not: newBooking.id },
-          startTime: { gte: startOfDay(requestedStart), lte: endOfDay(requestedStart) }
-        }
-      });
-    }
-
-    return newBooking;
-  }
-
-  async cancelBooking(bookingId: string) {
-    const booking = await this.prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: { amenity: { include: { config: true } } },
-    });
-
-    if (!booking) throw new NotFoundException('Booking not found.');
-    const now = new Date();
-
-    // Promote logic: Check if was waitlisted originally
-    const isPromoted = booking.updatedAt.getTime() - booking.createdAt.getTime() > 2000;
-    const hoursDiff = (booking.startTime.getTime() - now.getTime()) / (1000 * 60 * 60);
-
-    // REQ: No penalty for promoted bookings
-    if (
-      !isPromoted &&
-      booking.amenity.config &&
-      hoursDiff < booking.amenity.config.penaltyHours &&
-      booking.status === BookingStatus.CONFIRMED
-    ) {
-      const pDays = [0, 6].includes(booking.startTime.getDay())
-        ? booking.amenity.config.weekendPenaltyDays
-        : booking.amenity.config.penaltyDays;
-
-      const blockedUntil = new Date();
-      blockedUntil.setDate(blockedUntil.getDate() + pDays);
-
-      await this.prisma.amenityUser.update({
-        where: { id: booking.userId },
-        data: { blockedUntil }
-      });
-    }
-
-    const updated = await this.prisma.booking.update({
-      where: { id: bookingId },
-      data: { status: BookingStatus.CANCELLED },
-    });
-
-    // Promotion logic
-    if (booking.status === BookingStatus.CONFIRMED) {
-      const nextInLine = await this.prisma.booking.findFirst({
-        where: {
-          amenityId: booking.amenityId,
-          status: BookingStatus.PENDING,
-          startTime: booking.startTime,
-        },
-        orderBy: { createdAt: 'asc' }
-      });
-
-      if (nextInLine) {
-        await this.prisma.booking.update({
-          where: { id: nextInLine.id },
-          data: { status: BookingStatus.CONFIRMED }
-        });
-
-        // Cleanup: remove newly confirmed user's other pending requests for the day
-        await this.prisma.booking.deleteMany({
-          where: {
-            userId: nextInLine.userId,
-            amenityId: booking.amenityId,
-            status: BookingStatus.PENDING,
-            id: { not: nextInLine.id },
-            startTime: { gte: startOfDay(booking.startTime), lte: endOfDay(booking.startTime) }
-          }
-        });
+      if (count >= quota.limit) {
+        return false;
       }
     }
 
-    return updated;
+    return true;
+  }
+
+  async cancelBooking(
+    bookingId: string,
+    requesterId: string,
+    options: { asAdmin?: boolean; now?: Date } = {},
+  ) {
+    const now = options.now ?? new Date();
+    const tz = getSocietyTimezone();
+
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: {
+          user: true,
+          amenity: { include: { config: true, quotas: true } },
+        },
+      });
+
+      if (!booking) throw new NotFoundException('Booking not found.');
+
+      const {
+        start: dayStart,
+        end: dayEnd,
+        dateKey,
+      } = getSocietyDayRange(booking.startTime, tz);
+      await this.acquireSlotLock(tx, booking.amenityId, dateKey);
+
+      if (!options.asAdmin && booking.userId !== requesterId) {
+        throw new ForbiddenException('You can only cancel your own bookings.');
+      }
+
+      if (
+        booking.status === BookingStatus.CANCELLED ||
+        booking.status === BookingStatus.NO_SHOW
+      ) {
+        throw new BadRequestException(
+          `Booking is already ${booking.status.toLowerCase()}.`,
+        );
+      }
+
+      if (booking.startTime <= now) {
+        throw new BadRequestException(
+          'Cannot cancel a booking that has already started.',
+        );
+      }
+
+      const hoursDiff =
+        (booking.startTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+      // Late-cancellation penalty (waived for admin cancels and waitlist-promoted bookings)
+      if (
+        !options.asAdmin &&
+        !booking.wasPromoted &&
+        booking.amenity.config &&
+        hoursDiff < booking.amenity.config.penaltyHours &&
+        booking.status === BookingStatus.CONFIRMED
+      ) {
+        const { blockedUntil } = this.computePenaltyBlockedUntil(
+          now,
+          booking.startTime,
+          booking.amenity.config,
+          booking.user.blockedUntil,
+          tz,
+        );
+        if (blockedUntil) {
+          await tx.amenityUser.update({
+            where: { id: booking.userId },
+            data: { blockedUntil },
+          });
+        }
+      }
+
+      const updated = await tx.booking.update({
+        where: { id: bookingId },
+        data: { status: BookingStatus.CANCELLED },
+      });
+
+      // FIFO waitlist promotion with eligibility & quota re-validation
+      if (booking.status === BookingStatus.CONFIRMED) {
+        const candidates = await tx.booking.findMany({
+          where: {
+            amenityId: booking.amenityId,
+            status: BookingStatus.PENDING,
+            startTime: booking.startTime,
+            endTime: booking.endTime,
+          },
+          include: { user: { select: { blockedUntil: true } } },
+          orderBy: { createdAt: 'asc' },
+        });
+
+        for (const candidate of candidates) {
+          const eligible = await this.isWaitlistCandidateEligible(
+            tx,
+            candidate,
+            booking.amenity.quotas,
+            dayStart,
+            dayEnd,
+            now,
+            tz,
+          );
+
+          if (!eligible) continue;
+
+          await tx.booking.update({
+            where: { id: candidate.id },
+            data: { status: BookingStatus.CONFIRMED, wasPromoted: true },
+          });
+
+          await tx.booking.deleteMany({
+            where: {
+              userId: candidate.userId,
+              amenityId: booking.amenityId,
+              status: BookingStatus.PENDING,
+              id: { not: candidate.id },
+              startTime: { gte: dayStart, lte: dayEnd },
+            },
+          });
+
+          break;
+        }
+      }
+
+      return updated;
+    });
+  }
+
+  async markBookingAsNoShow(
+    bookingId: string,
+    adminUserId: string,
+    now = new Date(),
+  ) {
+    const tz = getSocietyTimezone();
+
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: {
+          user: true,
+          amenity: { include: { config: true } },
+        },
+      });
+
+      if (!booking) {
+        throw new NotFoundException('Booking not found.');
+      }
+
+      const { dateKey } = getSocietyDayRange(booking.startTime, tz);
+      await this.acquireSlotLock(tx, booking.amenityId, dateKey);
+
+      if (booking.status !== BookingStatus.CONFIRMED) {
+        throw new BadRequestException(
+          `Only confirmed bookings can be marked as No-Show (current status: ${booking.status}).`,
+        );
+      }
+
+      const eligibleAt = new Date(
+        booking.startTime.getTime() + NO_SHOW_MIN_MINUTES * 60_000,
+      );
+      const expiresAt = new Date(
+        booking.startTime.getTime() + NO_SHOW_MAX_HOURS * 3_600_000,
+      );
+
+      if (now < eligibleAt) {
+        throw new BadRequestException(
+          `Bookings can only be marked as No-Show at least ${NO_SHOW_MIN_MINUTES} minutes after commencement.`,
+        );
+      }
+
+      if (now > expiresAt) {
+        throw new BadRequestException(
+          `The ${NO_SHOW_MAX_HOURS}-hour window to mark this booking as No-Show has expired.`,
+        );
+      }
+
+      let penaltyApplied = false;
+      let penaltyDays = 0;
+      let blockedUntil: Date | null = booking.user.blockedUntil;
+      let penaltyWaivedReason: string | null = null;
+
+      if (booking.wasPromoted) {
+        penaltyWaivedReason =
+          'Penalty waived: booking was auto-confirmed from the waitlist after a cancellation.';
+      } else if (booking.amenity.config) {
+        const result = this.computePenaltyBlockedUntil(
+          now,
+          booking.startTime,
+          booking.amenity.config,
+          booking.user.blockedUntil,
+          tz,
+        );
+        penaltyDays = result.penaltyDays;
+        blockedUntil = result.blockedUntil;
+
+        if (penaltyDays > 0 && blockedUntil) {
+          await tx.amenityUser.update({
+            where: { id: booking.userId },
+            data: { blockedUntil },
+          });
+          penaltyApplied = true;
+        }
+      }
+
+      // Status transitions to NO_SHOW; slot is left unblocked and waitlisted users are NOT auto-promoted.
+      const updatedBooking = await tx.booking.update({
+        where: { id: bookingId },
+        data: {
+          status: BookingStatus.NO_SHOW,
+          markedAsNoShowBy: adminUserId,
+          noShowMarkedAt: now,
+        },
+        include: {
+          amenity: { include: { config: true } },
+          user: {
+            select: {
+              id: true,
+              username: true,
+              firstName: true,
+              lastName: true,
+              wing: true,
+              flatNumber: true,
+              phoneNumber: true,
+              blockedUntil: true,
+            },
+          },
+          markedAsNoShowByUser: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              username: true,
+            },
+          },
+        },
+      });
+
+      return {
+        booking: updatedBooking,
+        penaltyApplied,
+        penaltyDays,
+        blockedUntil,
+        penaltyWaivedReason,
+      };
+    });
+  }
+
+  async findAdminBookings(query: AdminBookingsQueryDto, now = new Date()) {
+    const tz = getSocietyTimezone();
+    const targetDateKey = query.date || getSocietyDateKey(now, tz);
+    const { start, end } = getSocietyDayRange(targetDateKey, tz);
+
+    const where: Prisma.BookingWhereInput = {
+      startTime: { gte: start, lte: end },
+      ...(query.amenityId ? { amenityId: query.amenityId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+    };
+
+    const rawBookings = await this.prisma.booking.findMany({
+      where,
+      include: {
+        amenity: {
+          select: {
+            id: true,
+            name: true,
+            location: true,
+            config: {
+              select: {
+                penaltyDays: true,
+                weekendPenaltyDays: true,
+              },
+            },
+          },
+        },
+        user: {
+          select: {
+            id: true,
+            username: true,
+            firstName: true,
+            lastName: true,
+            wing: true,
+            flatNumber: true,
+            phoneNumber: true,
+            blockedUntil: true,
+          },
+        },
+        markedAsNoShowByUser: {
+          select: { id: true, firstName: true, lastName: true, username: true },
+        },
+      },
+      orderBy: [{ startTime: 'asc' }, { createdAt: 'asc' }],
+    });
+
+    const term = query.search?.trim().toLowerCase();
+    const filtered = term
+      ? rawBookings.filter((b) => {
+          const fullName =
+            `${b.user.firstName} ${b.user.lastName}`.toLowerCase();
+          const wingFlat = `${b.wing}-${b.flatNumber}`.toLowerCase();
+          const wingFlatSpace = `${b.wing} ${b.flatNumber}`.toLowerCase();
+          return (
+            fullName.includes(term) ||
+            b.user.username.toLowerCase().includes(term) ||
+            b.user.phoneNumber.toLowerCase().includes(term) ||
+            wingFlat.includes(term) ||
+            wingFlatSpace.includes(term) ||
+            String(b.flatNumber).includes(term) ||
+            b.amenity.name.toLowerCase().includes(term)
+          );
+        })
+      : rawBookings;
+
+    return filtered.map((b) => {
+      const eligibleAt = new Date(
+        b.startTime.getTime() + NO_SHOW_MIN_MINUTES * 60_000,
+      );
+      const expiresAt = new Date(
+        b.startTime.getTime() + NO_SHOW_MAX_HOURS * 3_600_000,
+      );
+      let noShowWindowState: NoShowWindowState = 'ELIGIBLE';
+      if (now < eligibleAt) {
+        noShowWindowState = 'TOO_EARLY';
+      } else if (now > expiresAt) {
+        noShowWindowState = 'EXPIRED';
+      }
+
+      const dow = getSocietyDayOfWeek(b.startTime, tz);
+      const isWeekend = dow === 0 || dow === 6;
+      const applicablePenaltyDays =
+        b.wasPromoted || !b.amenity.config
+          ? 0
+          : isWeekend
+            ? b.amenity.config.weekendPenaltyDays
+            : b.amenity.config.penaltyDays;
+
+      return {
+        ...b,
+        noShowEligibleAt: eligibleAt.toISOString(),
+        noShowExpiresAt: expiresAt.toISOString(),
+        noShowWindowState,
+        canMarkNoShow:
+          b.status === BookingStatus.CONFIRMED &&
+          noShowWindowState === 'ELIGIBLE',
+        applicablePenaltyDays,
+      };
+    });
   }
 }

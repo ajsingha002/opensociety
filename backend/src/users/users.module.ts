@@ -7,8 +7,8 @@ import { AuthModule } from '../auth/auth.module'; // 1. Import AuthModule
 
 @Module({
   imports: [
-    PrismaModule, 
-    AuthModule // 2. Add it here
+    PrismaModule,
+    AuthModule, // 2. Add it here
   ],
   controllers: [UsersController],
   providers: [UsersService],
